@@ -19,10 +19,16 @@ PROCESSED = DATA / "processed"
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "")
 WRDS_USERNAME = os.getenv("WRDS_USERNAME", "")
 
-# Study design
-SAMPLE_START_FY = 2019
-SAMPLE_END_FY = 2025
+# Study design (revised 2026-11-28)
+# Sample: the N_FIRMS largest Nasdaq-listed US filers by public float on or before SIZE_DATE
+N_FIRMS = 20
+SIZE_DATE = "2022-11-30"          # pre-treatment size ranking
 CHATGPT_RELEASE = "2022-11-30"
+# Period: fiscal 2019 to the end of Q3 2026
+PERIOD_START = "2019-01-01"       # 10-K/10-Q period-end dates from here...
+PERIOD_END = "2026-09-30"         # ...to here
+ER_FILED_FROM = "2019-04-01"      # earnings releases (8-K Item 2.02) filed in this window
+ER_FILED_TO = "2026-11-30"        # cover results for fiscal Q1 2019 to Q3 2026
 SEED = 20261201
 
 for p in (RAW, INTERIM, PROCESSED):

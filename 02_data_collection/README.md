@@ -1,46 +1,56 @@
 # 02 · Data collection and linking
 
-**Research question:** All  ·  **Timing:** Phase 1 (M1–M3)
+**Research question:** All  ·  **Timing:** Stage A (M1–M2): 20 firms · Stage B (M6+): scale-up
 
 ## Goal
-Build the raw inputs: filings text, financial and market data, analyst data, and the identifier links between them.
+Build the raw inputs: filing text, then (Stage B) financial, market and analyst data, and the identifier links between them.
+
+## Sample (Stage A)
+The 20 largest Nasdaq-listed US filers by public float on or before 30 Nov 2022. Documents from fiscal 2019 to the end of Q3 2026: 10-K and 10-Q primary documents, and earnings releases (8-K Item 2.02, Exhibit 99.1). See ROADMAP §1b. Settings live in `common/config.py`.
 
 ## Inputs
-SEC EDGAR (10-K, 10-K405, 10-KSB; 8-K Item 2.02 Exhibit 99.1); WRDS: Compustat, CRSP, CCM link, I/B/E/S and its CRSP link; earnings-call transcripts (Capital IQ or Refinitiv); generative-AI exposure data.
+- SEC EDGAR: `company_tickers_exchange.json` (listing exchange), XBRL frames for `dei:EntityPublicFloat` (size), company submissions API (filing lists), filing archives (documents).
+- Stage B: WRDS (Compustat, CRSP, CCM link, I/B/E/S and its CRSP link); earnings-call transcripts (Capital IQ or Refinitiv); generative-AI exposure data.
 
 ## Outputs
-`data/raw/` (never committed), and a firm-year key table `data/interim/links.parquet` with CIK, GVKEY, PERMNO, IBES ticker, fiscal year, filing date.
+- `data/interim/sample_firms.csv` (also committed as `output/sample_firms.csv`)
+- `data/interim/filings.csv`: one row per document (doc_type 10-K / 10-Q / ER)
+- `data/raw/edgar/docs/<cik>/<accession>_<doc_type>.htm` (never committed)
+- `data/interim/download_log.csv`: any failures
 
-## Method
-Download through the EDGAR full-index with a declared User-Agent and ≤10 requests/second. Check whether Loughran–McDonald's cleaned 10-X files (Notre Dame SRAF) cover 2019–2025; if so they save parsing time. Link CIK→GVKEY via Compustat, GVKEY→PERMNO via CCM, PERMNO→IBES via the WRDS link table.
+## Run Stage A
+
+Run from the repository root **on your own computer** (SEC blocks many cloud servers).
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env        # put your name and e-mail in SEC_USER_AGENT
+
+python 02_data_collection/code/01_select_sample.py        # prints the 20 firms
+python 02_data_collection/code/02_build_filing_list.py    # counts of 10-K / 10-Q / ER per firm
+python 02_data_collection/code/03_download_filings.py     # ~1,200 documents, roughly 10 minutes
+python 03_text_processing/code/01_extract_text.py         # extraction quality report
+
+python -m pytest 02_data_collection/code 03_text_processing/code   # offline tests
+```
+
+Expected per firm: ~8 10-Ks, ~23 10-Qs, ~30 earnings releases. A firm with far fewer releases may announce results without an 8-K exhibit; check `download_log.csv`.
+
+## Method notes
+- Size uses public float, the latest value dated on or before 30 Nov 2022. Float excludes insider holdings, so founder-controlled firms (e.g. Meta, Tesla) rank lower than on total market cap. Stage B can switch to CRSP market cap at the same date.
+- The exchange comes from SEC's current ticker file. A firm that moved to Nasdaq after 2022 would be included; check the printed list against a 2022 Nasdaq listing.
+- Rate limit: 8 requests/second with a declared User-Agent (SEC fair-access rules). Everything is cached, so steps can be re-run.
 
 ## Tasks
+- [x] EDGAR client, sample selection, filing list, downloader (tested offline)
+- [ ] Run Stage A and commit `output/sample_firms.csv`
 - [ ] Confirm WRDS access and the transcript database
-- [ ] Script: EDGAR index → 10-K list FY2019–2025
-- [ ] Script: 8-K Item 2.02 → Exhibit 99.1 earnings releases
-- [ ] WRDS pulls: Compustat annual, CRSP daily, I/B/E/S detail and summary
-- [ ] Build and test the link table; log match rates by year
-- [ ] Request firm-level exposure data; download Felten et al. AIOE as fallback
+- [ ] Request firm-level exposure data; download Felten et al. AIOE as a fallback
+- [ ] Stage B: full-index 10-K list for the universe, WRDS pulls, CIK–GVKEY–PERMNO–IBES links
 
 ## Done when
-≥ 90% of Compustat firm-years have a 10-K and a PERMNO; match rates documented.
+Stage A: every sample firm has its 10-Ks, 10-Qs and releases downloaded, with failures listed. Stage B: ≥ 90% of Compustat firm-years matched to a 10-K and a PERMNO.
 
 ## Layout
 - `code/`
 - `output/`
-
-## Run the pilot (50 firms, filing years 2022–2025)
-
-Run from the repository root on your own computer (SEC blocks many cloud servers).
-
-```bash
-pip install -r requirements.txt
-cp .env.example .env        # then put your name and e-mail in SEC_USER_AGENT
-
-python 02_data_collection/code/01_build_10k_index.py --years 2022 2023 2024 2025
-python 02_data_collection/code/02_select_pilot.py --n 50
-python 02_data_collection/code/03_download_filings.py --list data/interim/pilot_filings.csv
-python 03_text_processing/code/01_extract_mdna.py --list data/interim/pilot_filings.csv
-```
-
-About 200 filings at 8 requests/second: a few minutes. The last step prints the share of filings where MD&A was found (target ≥ 95%) and writes `03_text_processing/output/mdna_quality.csv` plus 10 random filings to check by hand in `mdna_check_sample.csv`.
