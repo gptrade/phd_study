@@ -1,0 +1,24 @@
+# Data access
+requests
+wrds
+python-dotenv
+
+# Data handling
+pandas
+pyarrow
+numpy
+
+# Text
+beautifulsoup4
+lxml
+scikit-learn
+spacy
+sentence-transformers
+
+# Econometrics
+statsmodels
+linearmodels
+pyfixest
+
+# Plots
+matplotlib
