@@ -75,3 +75,9 @@ def test_sanity_filter_on_real_cases():
     assert m.sanity_reason(2_830.1e9, 351e9) == ""                          # Apple
     assert m.sanity_reason(580.5e9, 82e9) == ""                             # Tesla
     assert m.sanity_reason(1e9, None) != ""                                 # cannot be checked
+
+
+def test_later_nasdaq_movers_listed():
+    sys.path.insert(0, str(HERE.parents[1]))
+    from common.config import NOT_NASDAQ_AT_SIZE_DATE
+    assert {"WMT", "LIN"} <= set(NOT_NASDAQ_AT_SIZE_DATE)

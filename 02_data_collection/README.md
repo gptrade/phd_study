@@ -39,7 +39,7 @@ Expected per firm: ~8 10-Ks, ~23 10-Qs, ~30 earnings releases. A firm with far f
 ## Method notes
 - Size uses public float, each firm's latest value dated between June 2021 and 30 Nov 2022, read from the firm's own history so every fiscal calendar is covered.
 - Sanity filter: some small filers tag the float in the wrong unit (values 1,000x too large). A value above $3.5 trillion, or above 50x the firm's total assets, is dropped; dropped firms are printed and saved in `output/sample_dropped.csv`. Float excludes insider holdings, so founder-controlled firms (e.g. Meta, Tesla) rank lower than on total market cap. Stage B can switch to CRSP market cap at the same date.
-- The exchange comes from SEC's current ticker file. A firm that moved to Nasdaq after 2022 would be included; check the printed list against a 2022 Nasdaq listing.
+- The exchange comes from SEC's current ticker file, which shows today's listing. Firms that moved to Nasdaq after 30 Nov 2022 are excluded through `NOT_NASDAQ_AT_SIZE_DATE` in `common/config.py`: Walmart (NYSE until Dec 2025) and Linde (NYSE in 2022). Stage B replaces this list with CRSP exchange codes.
 - Rate limit: 8 requests/second with a declared User-Agent (SEC fair-access rules). Everything is cached, so steps can be re-run.
 
 ## Tasks

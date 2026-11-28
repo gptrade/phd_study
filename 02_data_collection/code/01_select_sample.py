@@ -16,6 +16,9 @@ Sanity filter: some filers tag the float in the wrong unit, giving values
 MAX_FLOAT_TO_ASSETS times the firm's total assets. Dropped firms are printed
 and saved, so the filter can be checked.
 
+Firms listed on Nasdaq today but not on SIZE_DATE (e.g. Walmart, moved in
+Dec 2025) are excluded via NOT_NASDAQ_AT_SIZE_DATE in common/config.py.
+
 Only firms that file 10-Ks (US domestic filers) are kept: foreign issuers
 such as ASML or AstraZeneca file 20-F/6-K, with no comparable MD&A.
 
@@ -35,7 +38,7 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
-from common.config import INTERIM, N_FIRMS, RAW, SIZE_DATE  # noqa: E402
+from common.config import INTERIM, N_FIRMS, NOT_NASDAQ_AT_SIZE_DATE, RAW, SIZE_DATE  # noqa: E402
 from edgar import DATA_API, FILES, get_json, submissions  # noqa: E402
 
 CACHE = RAW / "edgar" / "reference"
@@ -109,6 +112,8 @@ def main():
             break
         _, assets = latest_value(concept(r.cik, "us-gaap", "Assets"), start="2021-01-01")
         reason = sanity_reason(r.public_float_usd, assets)
+        if not reason and r.ticker in NOT_NASDAQ_AT_SIZE_DATE:
+            reason = "not on Nasdaq at ranking date: " + NOT_NASDAQ_AT_SIZE_DATE[r.ticker]
         if not reason:
             s = submissions(r.cik)
             if not ((s.form == "10-K") & (s.filingDate >= "2019-01-01")).any():
@@ -126,7 +131,7 @@ def main():
 
     print(out[["rank", "ticker", "name", "float_date", "public_float_bn"]].to_string(index=False))
     if dropped:
-        print("\nDropped by the sanity filter (check these):")
+        print("\nDropped (check these):")
         for d in dropped:
             print(f"  {d['ticker']:6s} {d['name'][:35]:35s} ${d['public_float_usd'] / 1e9:,.0f}bn  -> {d['reason']}")
     if len(out) < N_FIRMS:
