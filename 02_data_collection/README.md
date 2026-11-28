@@ -28,3 +28,19 @@ Download through the EDGAR full-index with a declared User-Agent and ≤10 reque
 ## Layout
 - `code/`
 - `output/`
+
+## Run the pilot (50 firms, filing years 2022–2025)
+
+Run from the repository root on your own computer (SEC blocks many cloud servers).
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env        # then put your name and e-mail in SEC_USER_AGENT
+
+python 02_data_collection/code/01_build_10k_index.py --years 2022 2023 2024 2025
+python 02_data_collection/code/02_select_pilot.py --n 50
+python 02_data_collection/code/03_download_filings.py --list data/interim/pilot_filings.csv
+python 03_text_processing/code/01_extract_mdna.py --list data/interim/pilot_filings.csv
+```
+
+About 200 filings at 8 requests/second: a few minutes. The last step prints the share of filings where MD&A was found (target ≥ 95%) and writes `03_text_processing/output/mdna_quality.csv` plus 10 random filings to check by hand in `mdna_check_sample.csv`.
