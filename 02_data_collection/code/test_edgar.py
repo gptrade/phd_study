@@ -44,3 +44,34 @@ def test_filing_selection_window():
     })
     got = m.select(s)
     assert list(got.doc_type) == ["10-K", "10-Q", "ER"]
+
+
+def test_float_dates_on_any_fiscal_calendar():
+    m = load("01_select_sample.py")
+    facts = {"units": {"USD": [
+        {"end": "2020-12-31", "val": 1.2e12, "form": "10-K"},
+        {"end": "2021-12-31", "val": 2.0e12, "form": "10-K"},   # Microsoft-style date
+        {"end": "2022-12-31", "val": 1.6e12, "form": "10-K"},   # after ChatGPT: ignored
+        {"end": "2022-06-30", "val": 9.9e12, "form": "10-Q"},   # not an annual report
+    ]}}
+    assert m.latest_value(facts) == ("2021-12-31", 2.0e12)
+    nvda = {"units": {"USD": [{"end": "2022-07-29", "val": 4.0e11, "form": "10-K"}]}}
+    assert m.latest_value(nvda) == ("2022-07-29", 4.0e11)
+
+
+def test_original_preferred_over_amendment():
+    m = load("01_select_sample.py")
+    facts = {"units": {"USD": [{"end": "2022-06-30", "val": 5e9, "form": "10-K/A"},
+                               {"end": "2022-06-30", "val": 4e9, "form": "10-K"}]}}
+    assert m.latest_value(facts)[1] == 4e9
+
+
+def test_sanity_filter_on_real_cases():
+    m = load("01_select_sample.py")
+    assert m.sanity_reason(40_584.8e9, 0.1e9).startswith("float above")   # NRXP
+    assert m.sanity_reason(13_537.2e9, 1.6e9) != ""                        # Domino's
+    assert "x total assets" in m.sanity_reason(2_404.6e9, 1.5e9)           # AbCellera
+    assert "x total assets" in m.sanity_reason(532.0e9, 0.5e9)             # Forrester
+    assert m.sanity_reason(2_830.1e9, 351e9) == ""                          # Apple
+    assert m.sanity_reason(580.5e9, 82e9) == ""                             # Tesla
+    assert m.sanity_reason(1e9, None) != ""                                 # cannot be checked
