@@ -85,3 +85,44 @@ def test_main_document_from_full_submission():
     sub = ("<DOCUMENT>\n<TYPE>10-K\n<TEXT>\nhello\n</TEXT>\n</DOCUMENT>"
            "<DOCUMENT>\n<TYPE>EX-21\n<TEXT>subs</TEXT>\n</DOCUMENT>")
     assert "hello" in main_document(sub)
+
+
+# Layouts seen in real 10-Ks (Apple, Microsoft, Coca-Cola, J&J, Meta, 2024-25)
+PROSE = " ".join(["Net sales grew as demand for services and products increased across all regions."] * 70)
+RISK = " ".join(["Our business is subject to many risks that could harm results."] * 300)
+
+REAL_LAYOUT = f"""<html><body>
+<table><tr><td>Item 1A.</td><td>Risk Factors</td><td>5</td></tr>
+<tr><td>Item 7.</td><td>Management’s Discussion and Analysis of Financial Condition and Results of Operations</td><td>21</td></tr>
+<tr><td>Item 7A.</td><td>Quantitative and Qualitative Disclosures About Market Risk</td><td>27</td></tr>
+<tr><td>Item 8.</td><td>Financial Statements and Supplementary Data</td><td>28</td></tr></table>
+<div><span>Item 1A.</span><span> Risk Factors</span></div>
+<p>{RISK} For segment data see Part II, Item 7, Management’s Discussion and Analysis of Financial Condition of this report.</p>
+<p>See “Item 7. Management’s Discussion and Analysis of Financial Condition” for more.</p>
+<div><span style="font-weight:bold">Item 7.</span><span style="font-weight:bold">Management’s Discussion and Analysis of Financial Condition and Results of Operations</span></div>
+<p>{PROSE}</p>
+<p>The notes are included in Part II, Item 8, Financial Statements and Supplementary Data of this report.</p>
+<div><span>Item 7A.</span><span> Quantitative and Qualitative Disclosures About Market Risk</span></div>
+<p>Market risk text.</p>
+<div><span>Item 8.</span><span> Financial Statements and Supplementary Data</span></div>
+</body></html>"""
+
+
+def test_real_layout_starts_at_heading_not_toc_or_cross_reference():
+    res = process_document(REAL_LAYOUT, "10-K")
+    assert res["status"] == "ok"
+    assert res["text"].startswith("Item 7.")
+    assert "risks that could harm" not in res["text"]   # risk factors excluded
+    assert "Market risk text" not in res["text"]        # stops at Item 7A
+    assert "Part II, Item 8" in res["text"]             # cross-reference to Item 8 does not cut it short
+    assert 900 < res["n_words_section"] < 1100
+
+
+def test_toc_only_document_is_not_ok():
+    toc_only = REAL_LAYOUT.split("<div><span>Item 1A.")[0] + "</body></html>"
+    assert process_document(toc_only, "10-K")["status"] != "ok"
+
+
+def test_too_long_flag():
+    html = "<p>Item 7. Management’s Discussion and Analysis</p><p>" + " ".join(["word"] * 31_000) + "</p>"
+    assert process_document(html, "10-K")["status"] == "too_long"

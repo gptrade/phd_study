@@ -52,6 +52,7 @@ def main():
     for t, g in df.groupby("doc_type"):
         print(f"{t}: ok share {(g.status == 'ok').mean():.1%}")
     print("Target: >= 95% for each document type")
+    print("Next: python 03_text_processing/code/02_check_sections.py")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ Every document gets a status instead of being dropped silently:
   ok            text found and long enough
   by_reference  MD&A incorporated by reference (e.g. into Exhibit 13)
   too_short     a section was found but is shorter than the minimum
+  too_long      longer than any real MD&A: the end heading was probably missed
   not_found     no MD&A heading found
 """
 import re
@@ -20,6 +21,7 @@ from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 MIN_WORDS = {"10-K": 500, "10-Q": 300, "ER": 150}
+MAX_WORDS = {"10-K": 30_000, "10-Q": 20_000, "ER": 20_000}  # longer = boundary error
 NUMERIC_TABLE_SHARE = 0.15  # drop tables where >15% of characters are digits
 
 _SEP = r"[\s\.\:\-–—]*"
@@ -48,7 +50,14 @@ def main_document(submission: str, types=("10-K", "10-K405", "10-KT")) -> str | 
     return None
 
 
+BLOCK_TAGS = ["p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
+              "table", "section", "ul", "ol", "pre", "hr", "title"]
+
+
 def html_to_text(html: str) -> str:
+    """Plain text with one line per block (paragraph, div, table row).
+    Inline elements (spans, links, inline-XBRL tags) stay on their line, so a
+    cross-reference inside a sentence never looks like a heading."""
     if not re.search(r"<html|<div|<p[ >]|<body|<table", html[:20000], re.I):
         return re.sub(r"[ \t]+", " ", html).strip()  # plain-text document
     soup = BeautifulSoup(html, "lxml")
@@ -58,22 +67,45 @@ def html_to_text(html: str) -> str:
         s = re.sub(r"\s", "", table.get_text())
         if s and sum(c.isdigit() for c in s) / len(s) > NUMERIC_TABLE_SHARE:
             table.decompose()
-    text = soup.get_text("\n").replace("\xa0", " ")
+    for cell in soup.find_all(["td", "th"]):
+        cell.insert_after(" ")
+    for tag in soup.find_all(BLOCK_TAGS):
+        tag.insert_after("\n")
+    text = soup.get_text("").replace("\xa0", " ")
     text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n\s*\n+", "\n\n", text)
+    text = re.sub(r" *\n[ \n]*", "\n", text)
     return text.strip()
 
 
+HEADING_MAX_WORDS = 40  # a heading line is short; a cross-reference sits in a long sentence
+
+
+def heading_positions(pattern: re.Pattern, text: str) -> list[int]:
+    """Matches that begin a line and whose line is short, i.e. real headings
+    (or table-of-contents entries), not cross-references inside sentences."""
+    out = []
+    for m in pattern.finditer(text):
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        if text[line_start:m.start()].strip(" \t\"“'‘"):
+            continue
+        line_end = text.find("\n", m.start())
+        line = text[m.start(): line_end if line_end != -1 else None]
+        if len(line.split()) <= HEADING_MAX_WORDS:
+            out.append(m.start())
+    return out
+
+
 def extract_section(text: str, doc_type: str) -> tuple[str, str]:
-    """Longest start->end span, which skips the table of contents."""
+    """From a start heading to the next end heading; of all such spans the
+    longest is kept (table-of-contents entries give tiny spans)."""
     start_re, end_re = PATTERNS[doc_type]
-    starts = [m.start() for m in start_re.finditer(text)]
+    starts = heading_positions(start_re, text)
     if not starts:
         return "", "not_found"
-    ends = [m.start() for m in end_re.finditer(text)]
+    ends = heading_positions(end_re, text)
     best = ""
     for s in starts:
-        e = next((e for e in ends if e > s + 200), None)
+        e = next((e for e in ends if e > s), None)
         span = text[s:e] if e else text[s:s + 400_000]
         if len(span) > len(best):
             best = span
@@ -81,6 +113,8 @@ def extract_section(text: str, doc_type: str) -> tuple[str, str]:
         if re.search(r"incorporated\s+(herein\s+)?by\s+reference", best, re.I):
             return best, "by_reference"
         return best, "too_short"
+    if len(best.split()) > MAX_WORDS[doc_type]:
+        return best, "too_long"
     return best, "ok"
 
 
