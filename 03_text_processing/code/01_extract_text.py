@@ -32,7 +32,7 @@ def main():
             res = process_document(f.read_text(encoding="utf-8", errors="ignore"), r.doc_type)
         else:
             res = {"status": "not_downloaded", "n_words_doc": 0, "n_words_section": 0, "text": ""}
-        rows.append({"cik": r.cik, "ticker": r.ticker, "doc_type": r.doc_type,
+        rows.append({"cik": r.cik, "ticker": r.ticker, "doc_type": r.doc_type, "period_end": r.period_end,
                      "accession": r.accession, "filing_date": r.filing_date,
                      "report_date": r.report_date, **res})
     df = pd.DataFrame(rows)

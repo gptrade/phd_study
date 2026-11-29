@@ -35,15 +35,42 @@ def test_exhibit_991_choice():
 def test_filing_selection_window():
     m = load("02_build_filing_list.py")
     s = pd.DataFrame({
-        "form": ["10-K", "10-K", "10-Q", "10-Q", "8-K", "8-K", "10-K/A", "8-K"],
-        "reportDate": ["2018-12-31", "2019-12-31", "2026-09-30", "2026-12-31",
-                       "2024-01-30", "2024-01-30", "2020-12-31", "2026-12-15"],
-        "filingDate": ["2019-02-01", "2020-02-01", "2026-10-30", "2027-02-01",
-                       "2024-01-30", "2024-02-15", "2021-03-01", "2026-12-15"],
-        "items": ["", "", "", "", "2.02,9.01", "5.02", "", "2.02"],
+        "accessionNumber": [f"a{i}" for i in range(6)],
+        "form": ["10-K", "10-K", "10-Q", "10-Q", "10-K/A", "8-K"],
+        "reportDate": ["2018-12-31", "2019-12-31", "2026-09-30", "2026-12-31", "2020-12-31", "2026-12-15"],
+        "filingDate": ["2019-02-01", "2020-02-01", "2026-10-30", "2027-02-01", "2021-03-01", "2026-12-15"],
+        "items": ["", "", "", "", "", "5.02"],
     })
-    got = m.select(s)
-    assert list(got.doc_type) == ["10-K", "10-Q", "ER"]
+    docs, _ = m.select(s)
+    assert list(docs.doc_type) == ["10-K", "10-Q"]
+
+
+def test_tesla_style_releases_matched_to_quarters():
+    """Two Item 2.02 8-Ks per quarter (deliveries, then results): keep the results."""
+    m = load("02_build_filing_list.py")
+    s = pd.DataFrame({
+        "accessionNumber": ["k23", "q1", "deliv_q4", "results_q4", "deliv_q1", "results_q1", "prelim"],
+        "form": ["10-K", "10-Q", "8-K", "8-K", "8-K", "8-K", "8-K"],
+        "reportDate": ["2023-12-31", "2024-03-31", "", "", "", "", ""],
+        "filingDate": ["2024-01-29", "2024-04-24", "2024-01-02", "2024-01-24", "2024-04-02", "2024-04-23", "2023-06-01"],
+        "items": ["", "", "2.02,7.01", "2.02,9.01", "2.02", "2.02,9.01", "2.02"],
+    })
+    docs, unmatched = m.select(s)
+    er = docs[docs.doc_type == "ER"].set_index("period_end").accessionNumber.to_dict()
+    assert er == {"2023-12-31": "results_q4", "2024-03-31": "results_q1"}
+    assert set(unmatched.accessionNumber) == {"deliv_q4", "deliv_q1", "prelim"}
+
+
+def test_release_filed_after_10q_same_week():
+    """Some firms file the 10-Q a day before the release 8-K."""
+    m = load("02_build_filing_list.py")
+    s = pd.DataFrame({
+        "accessionNumber": ["q", "er"], "form": ["10-Q", "8-K"],
+        "reportDate": ["2025-06-30", ""], "filingDate": ["2025-07-30", "2025-07-31"],
+        "items": ["", "2.02"],
+    })
+    docs, _ = m.select(s)
+    assert docs[docs.doc_type == "ER"].period_end.tolist() == ["2025-06-30"]
 
 
 def test_float_dates_on_any_fiscal_calendar():

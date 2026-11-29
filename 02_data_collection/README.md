@@ -34,7 +34,7 @@ python 03_text_processing/code/01_extract_text.py         # extraction quality r
 python -m pytest 02_data_collection/code 03_text_processing/code   # offline tests
 ```
 
-Expected per firm: ~8 10-Ks, ~23 10-Qs, ~30 earnings releases. A firm with far fewer releases may announce results without an 8-K exhibit; check `download_log.csv`.
+Expected per firm: 7–8 10-Ks, 23–24 10-Qs, and one earnings release per 10-K/10-Q. Releases are matched to periods (the last Item 2.02 8-K between the period end and the 10-Q/10-K filing), because some Item 2.02 8-Ks are not results releases: Tesla also files quarterly delivery numbers this way. Item 2.02 8-Ks not used are listed in `data/interim/er_unmatched.csv`. A line ending in `<- N period(s) without a release` needs a look.
 
 ## Method notes
 - Size uses public float, each firm's latest value dated between June 2021 and 30 Nov 2022, read from the firm's own history so every fiscal calendar is covered.
