@@ -108,3 +108,17 @@ def test_later_nasdaq_movers_listed():
     sys.path.insert(0, str(HERE.parents[1]))
     from common.config import NOT_NASDAQ_AT_SIZE_DATE
     assert {"WMT", "LIN"} <= set(NOT_NASDAQ_AT_SIZE_DATE)
+
+
+def test_exhibit_from_index_page_uses_type_column():
+    m = load("03_download_filings.py")
+    html = """<table class="tableFile" summary="Document Format Files">
+    <tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th><th>Size</th></tr>
+    <tr><td>1</td><td>8-K</td><td><a href="/ix?doc=/Archives/edgar/data/1045810/000104581024000029/nvda-20240221.htm">nvda-20240221.htm</a></td><td>8-K</td><td>30k</td></tr>
+    <tr><td>2</td><td>PRESS RELEASE</td><td><a href="/Archives/edgar/data/1045810/000104581024000029/q4fy24pr.htm">q4fy24pr.htm</a></td><td>EX-99.1</td><td>300k</td></tr>
+    <tr><td>3</td><td>CFO COMMENTARY</td><td><a href="/Archives/edgar/data/1045810/000104581024000029/q4fy24cfocommentary.htm">q4fy24cfocommentary.htm</a></td><td>EX-99.2</td><td>90k</td></tr>
+    </table>"""
+    assert m.exhibit_from_index_page(html) == "q4fy24pr.htm"
+    only_99 = html.replace("EX-99.1", "EX-99")
+    assert m.exhibit_from_index_page(only_99) == "q4fy24pr.htm"
+    assert m.exhibit_from_index_page("<html></html>") is None
