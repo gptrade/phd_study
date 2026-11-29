@@ -11,8 +11,13 @@ Every document gets a status instead of being dropped silently:
   not_found     no MD&A heading found
 """
 import re
+import warnings
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+
+# Filings since 2019 are inline XBRL: HTML that starts with an XML declaration.
+# Parsing them as HTML is correct; the warning only says the header is XML.
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 MIN_WORDS = {"10-K": 500, "10-Q": 300, "ER": 150}
 NUMERIC_TABLE_SHARE = 0.15  # drop tables where >15% of characters are digits
