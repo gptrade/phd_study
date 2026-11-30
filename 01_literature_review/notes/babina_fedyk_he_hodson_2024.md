@@ -16,7 +16,13 @@ Sample 2010-2018, non-tech US public firms. Long differences 2010-18, distribute
 - **Use 3, robustness version of the score:** passage-level classification + cutoff -> firm-quarter share of AI passages (their item -> threshold -> firm-share logic), alongside Liang's corpus-level alpha.
 - Caveat: their sample excludes tech firms; our Stage A firms are mostly tech.
 
+## Replication package (downloaded 30 Nov 2026, data/raw/babina2024, ~300 MB, local only)
+- dataset_list.xlsx: Cognism and Burning Glass measures are **real** ("as per terms of use", provided); Compustat/CRSP files are **pseudo** (confidential, not provided): do not use them.
+- `ai_firm_map_2021.dta`: gvkey x year 2005-2021, aiempl, totalempl (resume-based) -> our pre-ChatGPT exposure (02_data_collection/code/05_babina_exposure.py).
+- `ai_firm_map.dta` (1990-2018, + AI-knowledge employees), `ai_firm_map_aitech.dta` (to 2020, AI software use), `bg_compustat_allai.dta` (job-posting measures 2007-2018), `uni_iv.dta` (their university instrument by gvkey).
+- Identifier: gvkey only. Sample link written by hand in 02_data_collection/output/sample_gvkey.csv; confirm with WRDS CRSP/Compustat link.
+
 ## To do
 - [ ] Request the 2024 firm-level measures (form on taniababina.com/data.html), as PhD student at Ozyegin
-- [ ] Download the 2010-2018 Mendeley data; check coverage of our 20 firms
+- [x] Download the Mendeley package (30 Nov 2026); [ ] check coverage of our 20 firms (run 05_babina_exposure.py)
 - [ ] Add their validation steps to 05_score_validation/README.md

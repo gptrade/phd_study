@@ -142,7 +142,7 @@ def test_gemini_parses_answer_and_detects_daily_quota(monkeypatch):
 
 def test_output_file_name_from_model():
     assert gen.output_path("mlx:mlx-community/Qwen2.5-7B-Instruct-4bit", "draft").name == \
-        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft_v3.jsonl"
+        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft_v4.jsonl"
 
 
 def test_boilerplate_dropped_but_ordinary_mdna_kept():
@@ -198,3 +198,14 @@ def test_short_draft_is_expanded_once():
     row = next(_passages().head(1).itertuples())
     rec = gen.generate_one(Short(), row, "draft")
     assert rec["expanded"] is True and rec["ai_words"] >= 120 and len(calls) == 3
+
+
+def test_comparative_period_carryover_is_not_template():
+    """Next year's 10-Q repeats this year's figures; that alone must not flag the passage."""
+    y1 = ("Net revenue for the three months ended June 29, 2019 was $1.53 billion, a 13% decrease compared to "
+          "the prior year period, primarily due to lower graphics channel sales and lower semi-custom revenue. ")
+    y2 = ("Net revenue for the three months ended June 27, 2020 was $1.93 billion, a 26% increase compared to "
+          "net revenue of $1.53 billion for the prior year period, primarily due to higher Ryzen processor sales. ")
+    df = pd.DataFrame([{"cik": 1, "doc_type": "10-Q", "accession": "a", "text": y1 * 3},
+                       {"cik": 1, "doc_type": "10-Q", "accession": "b", "text": y2 * 3}])
+    assert not mp.flag_recurring(df).any()

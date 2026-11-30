@@ -1,0 +1,21 @@
+ticker,gvkey,confidence,note
+AAPL,1690,high,
+MSFT,12141,high,
+GOOGL,160329,high,Google Inc gvkey kept by Alphabet (2015)
+AMZN,64768,high,
+TSLA,184996,high,
+NVDA,117768,high,
+META,170617,high,Facebook gvkey
+CSCO,20779,high,
+COST,29028,high,
+AVGO,180711,medium,Avago/Broadcom Ltd/Broadcom Inc chain; check on WRDS
+PEP,8479,high,
+QCOM,24800,high,
+CMCSA,3226,high,
+ADBE,12540,high,
+INTU,25180,high,
+INTC,6008,high,
+TXN,10499,high,
+AMD,1161,high,
+AMGN,1602,high,
+HON,1300,high,

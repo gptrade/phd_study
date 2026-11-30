@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from common.config import GEMINI_API_KEY, INTERIM, PROCESSED, SEED  # noqa: E402
 from llm_backends import QuotaExhausted, make_backend  # noqa: E402
 
-PROMPT_VERSION = "v3-2026-11-30"
+PROMPT_VERSION = "v4-2026-12-01"
 OUT_DIR = INTERIM / "ai_corpus"
 DOC_LABEL = {
     "10-K": "the Management's Discussion and Analysis section of an annual report (Form 10-K)",
@@ -57,9 +57,10 @@ Return only the paragraph, without a title, bullet points or comments.
 Notes:
 {outline}"""
 
-EXPAND = """The paragraph below is too short. Rewrite it as one fluent paragraph of {lo} to {hi} words,
-developing the same points in more depth: explain causes, effects and how the points connect.
-Do not add any new facts, numbers or names. Return only the paragraph.
+EXPAND = """The paragraph below is too short. Rewrite it as one fluent paragraph of {lo} to {hi} words.
+Use only the information it already contains: you may rephrase, restate points more fully and add
+connecting sentences, but do not add any new reasons, causes, facts, numbers or names.
+Return only the paragraph.
 
 Paragraph:
 {text}"""
@@ -155,8 +156,8 @@ def main():
     a = p.parse_args()
 
     todo = sample(pd.read_parquet(PROCESSED / "passages.parquet"), a.per_type)
-    if a.limit:
-        todo = todo.head(a.limit)
+    if a.limit:                       # test run: spread over firms and document types
+        todo = todo.sample(frac=1, random_state=SEED).head(a.limit)
     backend = make_backend(a.model, GEMINI_API_KEY)
     n = run(backend, todo, output_path(backend.name, a.mode), a.mode)
     print(f"Done: {n} new AI passages this run.")
