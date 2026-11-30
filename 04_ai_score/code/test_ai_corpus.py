@@ -92,7 +92,7 @@ class FakeBackend:
         self.calls += 1
         if self.fail_after is not None and self.calls > self.fail_after:
             raise llm_backends.QuotaExhausted("daily limit")
-        if prompt.startswith("The paragraph below"):
+        if prompt.startswith("Read the paragraph below"):
             return "- revenue grew\n- cloud demand"
         return "Here is the paragraph:\n**" + " ".join(["Revenue grew on strong cloud demand."] * 10) + "**"
 
@@ -142,4 +142,23 @@ def test_gemini_parses_answer_and_detects_daily_quota(monkeypatch):
 
 def test_output_file_name_from_model():
     assert gen.output_path("mlx:mlx-community/Qwen2.5-7B-Instruct-4bit", "draft").name == \
-        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft.jsonl"
+        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft_v2.jsonl"
+
+
+def test_boilerplate_dropped_but_ordinary_mdna_kept():
+    safe_harbor = ("This document contains forward-looking statements concerning AMD, made pursuant to the "
+                   "Safe Harbor provisions of the Private Securities Litigation Reform Act of 1995. ") * 3
+    one_mention = "Our outlook reflects strong demand. These forward-looking statements reflect current expectations. " + SENT * 8
+    assert mp.is_boilerplate(safe_harbor)
+    assert not mp.is_boilerplate(one_mention)
+    assert not mp.is_boilerplate(" ".join([SENT] * 12))
+
+
+def test_draft_prompt_asks_for_original_length():
+    fb = FakeBackend()
+    seen = []
+    fb.complete = lambda prompt: (seen.append(prompt), "- note")[1] if prompt.startswith("Read") else \
+        (seen.append(prompt), " ".join(["Revenue grew on strong cloud demand."] * 10))[1]
+    row = _passages().iloc[0]
+    gen.generate_one(fb, row.to_frame().T.itertuples().__next__(), "draft")
+    assert "127 to 172 words" in seen[1]          # 150 words +/- 15%

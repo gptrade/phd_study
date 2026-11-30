@@ -29,8 +29,8 @@ python 04_ai_score/code/02_generate_ai_text.py --model mlx:mlx-community/Qwen2.5
 python 04_ai_score/code/02_generate_ai_text.py --model gemini:gemini-2.5-flash
 ```
 
-- **Passages:** only documents filed before 30 Nov 2022, cut into 120-350-word passages. Whole documents go to `human_ref` (60%), `ai_source` (20%) or `validation` (20%), so no document is used twice.
-- **AI corpus (Liang et al. 2024 method):** the model first lists a passage's key points, then writes a new paragraph from those points only, so the wording is the model's own. `--mode polish` (the model edits the original paragraph) is a robustness variant.
+- **Passages:** only documents filed before 30 Nov 2022, cut into 120-350-word passages; legal boilerplate (forward-looking-statement and safe-harbor language, non-GAAP disclaimers, webcast notices) is dropped, about 1.5% of MD&A passages. Whole documents go to `human_ref` (60%), `ai_source` (20%) or `validation` (20%), so no document is used twice.
+- **AI corpus (Liang et al. 2024 method):** the model first writes brief notes on a passage in its own short phrases, then writes a fluent paragraph of the original length (±15%) from those notes only, so the wording is the model's own. Prompt version v2 (30 Nov 2026); each prompt version writes to its own file. `--mode polish` (the model edits the original paragraph) is a robustness variant.
 - **Default size:** 600 passages per document type (10-K, 10-Q, ER), 1,800 in all, balanced across firms. Locally that is an overnight run; on Gemini's free tier the script stops at the daily limit and continues when run again.
 - **Output:** `data/interim/ai_corpus/<model>_<mode>.jsonl`, one line per passage with the model name, prompt version and time, for the methods section.
 - **Why two sources:** firms most likely used commercial assistants (ChatGPT, Copilot). A commercial-family model (Gemini) plus an open model (Qwen) keeps the score from fitting one model's style; scores built from each source separately are a robustness check.

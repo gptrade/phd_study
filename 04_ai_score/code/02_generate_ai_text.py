@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from common.config import GEMINI_API_KEY, INTERIM, PROCESSED, SEED  # noqa: E402
 from llm_backends import QuotaExhausted, make_backend  # noqa: E402
 
-PROMPT_VERSION = "2026-11-30"
+PROMPT_VERSION = "v2-2026-11-30"
 OUT_DIR = INTERIM / "ai_corpus"
 DOC_LABEL = {
     "10-K": "the Management's Discussion and Analysis section of an annual report (Form 10-K)",
@@ -40,19 +40,21 @@ DOC_LABEL = {
     "ER": "a quarterly earnings press release",
 }
 
-OUTLINE = """The paragraph below comes from {label} of a large U.S. public company.
-List its key points as short bullet points: the facts, figures, causes and conclusions it states.
-Keep every number, percentage and name exactly as written. Do not add anything.
+OUTLINE = """Read the paragraph below from {label} of a large U.S. public company.
+Write 3 to 6 brief notes on what it says, as a reporter would jot them down.
+Use your own short phrases of at most 12 words each; do not copy sentences or phrases from the paragraph.
+Keep every number, percentage, product and company name exactly. Do not add anything.
 
 Paragraph:
 {text}"""
 
-DRAFT = """You are writing {label} for a large U.S. public company.
-Write one paragraph of about {n} words that covers the points below.
-Keep every number, percentage and name exactly as given, and add no new facts.
-Return only the paragraph, without a title, bullets or comments.
+DRAFT = """You are an experienced writer preparing {label} for a large U.S. public company.
+Using only the notes below, write one polished, fluent paragraph of {lo} to {hi} words.
+Write natural, well-connected prose in your own style: explain how the points relate, as a finished disclosure would.
+Keep every number, percentage and name exactly as given, and add no facts that are not in the notes.
+Return only the paragraph, without a title, bullet points or comments.
 
-Points:
+Notes:
 {outline}"""
 
 POLISH = """Below is a paragraph from {label} of a large U.S. public company.
@@ -85,7 +87,8 @@ def generate_one(backend, row, mode: str) -> dict:
     label = DOC_LABEL[row.doc_type]
     if mode == "draft":
         outline = backend.complete(OUTLINE.format(label=label, text=row.text))
-        ai = backend.complete(DRAFT.format(label=label, n=row.n_words, outline=outline))
+        lo, hi = int(row.n_words * 0.85), int(row.n_words * 1.15)
+        ai = backend.complete(DRAFT.format(label=label, lo=lo, hi=hi, outline=outline))
     else:
         outline = ""
         ai = backend.complete(POLISH.format(label=label, text=row.text))
@@ -98,7 +101,7 @@ def generate_one(backend, row, mode: str) -> dict:
 
 def output_path(model: str, mode: str) -> Path:
     slug = re.sub(r"[^A-Za-z0-9.-]+", "_", model).strip("_")
-    return OUT_DIR / f"{slug}_{mode}.jsonl"
+    return OUT_DIR / f"{slug}_{mode}_{PROMPT_VERSION.split('-')[0]}.jsonl"   # new prompts -> new file
 
 
 def done_ids(path: Path) -> set:

@@ -5,7 +5,9 @@
 Only documents FILED BEFORE ChatGPT's release (CHATGPT_RELEASE) are used, so
 every passage is human-written. Each passage is one or more consecutive
 paragraphs, 120-350 words, from an MD&A (10-K, 10-Q) or an earnings release.
-Lines that are mostly numbers or short headings are skipped.
+Lines that are mostly numbers or short headings are skipped, and legal
+boilerplate (forward-looking-statement and safe-harbor language, non-GAAP
+disclaimers, webcast notices) is dropped.
 
 Whole documents (not passages) are assigned to one of three roles, so text
 from one document never appears in two roles:
@@ -29,6 +31,22 @@ from common.config import CHATGPT_RELEASE, PROCESSED, SEED  # noqa: E402
 MIN_WORDS, MAX_WORDS = 120, 350
 LINE_MIN_WORDS = 15            # shorter lines are headings or table remnants
 MAX_DIGIT_SHARE = 0.15
+# Legal and logistics boilerplate: near-identical across firms and years and
+# written from legal templates, not drafted by management. Excluded from all
+# roles (and later from scoring) so it cannot dilute either reference corpus.
+BOILERPLATE = re.compile(
+    r"forward.looking\s+statements?|safe\s+harbor|private\s+securities\s+litigation\s+reform"
+    r"|webcast|conference\s+call|investor\s+relations\s+website|should\s+not\s+be\s+considered\s+(as\s+)?"
+    r"(a\s+)?substitute|non-gaap\s+financial\s+measures?\s+(are|is)\s+not|about\s+[A-Z][\w&.,-]*(\s+[A-Z][\w&.,-]*)*\s*\n"
+    r"|is\s+a\s+registered\s+trademark|all\s+rights\s+reserved|undertakes?\s+no\s+(obligation|duty)",
+    re.I)
+
+
+def is_boilerplate(passage: str) -> bool:
+    return len(BOILERPLATE.findall(passage)) >= 2 or bool(
+        re.search(r"undertakes?\s+no\s+(obligation|duty)|private\s+securities\s+litigation\s+reform", passage, re.I))
+
+
 ROLES = [("human_ref", 0.60), ("ai_source", 0.20), ("validation", 0.20)]
 
 
@@ -99,7 +117,7 @@ def build(docs: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for d in pre.itertuples():
         role = role_for(d.accession)
-        for i, p in enumerate(passages(d.text)):
+        for i, p in enumerate(q for q in passages(d.text) if not is_boilerplate(q)):
             rows.append({"passage_id": f"{d.accession}_{d.doc_type}_{i:03d}", "cik": d.cik,
                          "ticker": d.ticker, "doc_type": d.doc_type, "period_end": d.period_end,
                          "filing_date": d.filing_date, "accession": d.accession, "role": role,
