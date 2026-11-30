@@ -111,7 +111,7 @@ These came up when turning the proposal into a plan. Each one changes the code, 
    - **Reduced form:** `Exposure_i (pre-2022) × Post_t`, where exposure is fixed before ChatGPT.
    - **2SLS:** instrument the realized `AIScore_it` with `Exposure_i × Post_t`.
    - Report both, plus an **event study** (yearly leads and lags) to show no pre-trends.
-2. **Exposure data.** Firm-level exposure from Eisfeldt, Schubert & Zhang (2023) may not be public. Write to the authors in Phase 0. The fallback is industry- or occupation-level generative-AI exposure (Felten, Raj & Seamans, language-modeling AIOE), which is public.
+2. **Exposure data.** Firm-level exposure from Eisfeldt, Schubert & Zhang (2023) may not be public. **Preferred source (added 30 Nov 2026): Babina, Fedyk, He & Hodson (2024, JFE)** firm-level AI-talent measures, public for 2010-2018 and available on request through 2024 with a generative-AI subcategory (see `01_literature_review/notes/babina_fedyk_he_hodson_2024.md`). Fallback: industry- or occupation-level generative-AI exposure (Felten, Raj & Seamans, language-modeling AIOE), which is public.
 3. **Unit of the score.** Liang et al.'s estimator gives a share for a *group* of documents, not a probability for one document. Decide whether to apply it per firm-quarter or firm-year (long MD&As make this workable) or per firm-group, and test how precise it is (folder 05).
 4. **Confounders in the post-period.**
    - The 2022–23 rate shock and the 2023 banking stress hit sectors unevenly. Use industry × year fixed effects.
