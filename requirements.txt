@@ -22,3 +22,6 @@ pyfixest
 
 # Plots
 matplotlib
+
+# AI reference corpus: local open models on Apple Silicon (Mac M1-M4 only)
+# install separately:  python -m pip install mlx-lm

@@ -14,6 +14,28 @@ Clean text from 03.
 ## Method
 Distributional estimator of Liang et al. (2024): build a human reference corpus from pre-2022 filings and an AI reference corpus by having an LLM rewrite or expand pre-2022 text (outline → full text). Estimate word-occurrence distributions for both, then find the mixture share α that maximises the likelihood of the target documents. Complements: burstiness and sentence-length variance; perplexity from a causal model (e.g. GPT-2 family) only as a robustness score, since filing boilerplate has low perplexity even without AI.
 
+## Run (Stage A, zero cost)
+
+From the repository root in the PyCharm Terminal:
+
+```bash
+python 04_ai_score/code/01_make_passages.py            # pre-ChatGPT passages and their roles
+
+python -m pip install mlx-lm                           # once; Apple Silicon only, no admin needed
+python 04_ai_score/code/02_generate_ai_text.py --model mlx:mlx-community/Qwen2.5-7B-Instruct-4bit --limit 5   # test
+python 04_ai_score/code/02_generate_ai_text.py --model mlx:mlx-community/Qwen2.5-7B-Instruct-4bit             # full run
+
+# optional second source, Google's free tier (GEMINI_API_KEY in .env):
+python 04_ai_score/code/02_generate_ai_text.py --model gemini:gemini-2.5-flash
+```
+
+- **Passages:** only documents filed before 30 Nov 2022, cut into 120-350-word passages. Whole documents go to `human_ref` (60%), `ai_source` (20%) or `validation` (20%), so no document is used twice.
+- **AI corpus (Liang et al. 2024 method):** the model first lists a passage's key points, then writes a new paragraph from those points only, so the wording is the model's own. `--mode polish` (the model edits the original paragraph) is a robustness variant.
+- **Default size:** 600 passages per document type (10-K, 10-Q, ER), 1,800 in all, balanced across firms. Locally that is an overnight run; on Gemini's free tier the script stops at the daily limit and continues when run again.
+- **Output:** `data/interim/ai_corpus/<model>_<mode>.jsonl`, one line per passage with the model name, prompt version and time, for the methods section.
+- **Why two sources:** firms most likely used commercial assistants (ChatGPT, Copilot). A commercial-family model (Gemini) plus an open model (Qwen) keeps the score from fitting one model's style; scores built from each source separately are a robustness check.
+- Model names change; any `mlx-community/...-Instruct-4bit` repository on Hugging Face, or any model listed in Google AI Studio, can be passed to `--model`.
+
 ## Tasks
 - [ ] Human reference corpus: random pre-2022 MD&As, held out from the test set
 - [ ] AI reference corpus: generate with 2–3 different LLMs to avoid fitting one model's style

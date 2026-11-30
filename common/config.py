@@ -18,6 +18,7 @@ PROCESSED = DATA / "processed"
 # SEC asks every client to identify itself: "Name email@example.com"
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "")
 WRDS_USERNAME = os.getenv("WRDS_USERNAME", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")   # optional, free tier at aistudio.google.com
 
 # Study design (revised 2026-11-28)
 # Sample: the N_FIRMS largest Nasdaq-listed US filers by public float on or before SIZE_DATE
