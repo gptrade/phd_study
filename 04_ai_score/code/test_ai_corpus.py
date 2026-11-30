@@ -94,7 +94,7 @@ class FakeBackend:
             raise llm_backends.QuotaExhausted("daily limit")
         if prompt.startswith("Read the paragraph below"):
             return "- revenue grew\n- cloud demand"
-        return "Here is the paragraph:\n**" + " ".join(["Revenue grew on strong cloud demand."] * 10) + "**"
+        return "Here is the paragraph:\n**" + " ".join(["Revenue grew on strong cloud demand."] * 25) + "**"
 
 
 def test_run_two_stage_resumable_and_stops_on_quota(tmp_path):
@@ -142,7 +142,7 @@ def test_gemini_parses_answer_and_detects_daily_quota(monkeypatch):
 
 def test_output_file_name_from_model():
     assert gen.output_path("mlx:mlx-community/Qwen2.5-7B-Instruct-4bit", "draft").name == \
-        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft_v2.jsonl"
+        "mlx_mlx-community_Qwen2.5-7B-Instruct-4bit_draft_v3.jsonl"
 
 
 def test_boilerplate_dropped_but_ordinary_mdna_kept():
@@ -162,3 +162,39 @@ def test_draft_prompt_asks_for_original_length():
     row = _passages().iloc[0]
     gen.generate_one(fb, row.to_frame().T.itertuples().__next__(), "draft")
     assert "127 to 172 words" in seen[1]          # 150 words +/- 15%
+
+
+def test_recurring_template_text_flagged_per_firm():
+    nongaap = ("The Company presents Adjusted EBITDA as a supplemental measure of its performance because "
+               "management believes it assists investors in comparing performance across reporting periods. ") * 4
+    df = pd.DataFrame([
+        {"cik": 1, "doc_type": "ER", "accession": "q1", "text": nongaap},
+        {"cik": 1, "doc_type": "ER", "accession": "q2", "text": nongaap.replace("Company", "company")},
+        {"cik": 1, "doc_type": "ER", "accession": "q2", "text": " ".join([SENT] * 12)},
+        {"cik": 2, "doc_type": "ER", "accession": "z1", "text": nongaap},   # other firm, single filing
+    ])
+    assert mp.flag_recurring(df).tolist() == [True, True, False, False]
+
+
+def test_sample_skips_recurring():
+    p = _passages().assign(recurring=lambda d: d.passage_id.str.endswith("_1"))
+    s = gen.sample(p, per_type=50)
+    assert not s.recurring.any()
+
+
+def test_short_draft_is_expanded_once():
+    calls = []
+
+    class Short:
+        name = "fake:short"
+
+        def complete(self, prompt):
+            calls.append(prompt[:20])
+            if prompt.startswith("Read"):
+                return "- note"
+            if prompt.startswith("The paragraph below is too short"):
+                return " ".join(["Revenue grew strongly on cloud demand."] * 22)
+            return "Revenue grew."
+    row = next(_passages().head(1).itertuples())
+    rec = gen.generate_one(Short(), row, "draft")
+    assert rec["expanded"] is True and rec["ai_words"] >= 120 and len(calls) == 3

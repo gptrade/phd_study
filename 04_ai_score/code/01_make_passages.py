@@ -47,6 +47,33 @@ def is_boilerplate(passage: str) -> bool:
         re.search(r"undertakes?\s+no\s+(obligation|duty)|private\s+securities\s+litigation\s+reform", passage, re.I))
 
 
+RECUR_NGRAM = 8          # word 8-grams
+RECUR_SHARE = 0.5        # >= half of a passage's 8-grams appear in another filing of the same firm
+
+
+def _shingles(text: str, n: int = RECUR_NGRAM) -> set:
+    w = re.findall(r"[a-z0-9]+", text.lower())
+    return {" ".join(w[i:i + n]) for i in range(max(len(w) - n + 1, 0))}
+
+
+def flag_recurring(df: pd.DataFrame) -> pd.Series:
+    """True if a passage is largely repeated in another filing of the same firm
+    and document type (template text carried from quarter to quarter, e.g.
+    non-GAAP explanations; Brown & Tucker 2011 'stickiness')."""
+    flags = pd.Series(False, index=df.index)
+    for _, g in df.groupby(["cik", "doc_type"]):
+        sh = {i: _shingles(t) for i, t in zip(g.index, g.text)}
+        by_filing = {}
+        for i, acc in zip(g.index, g.accession):
+            by_filing.setdefault(acc, set()).update(sh[i])
+        for i, acc in zip(g.index, g.accession):
+            if not sh[i]:
+                continue
+            others = set().union(*(s for a, s in by_filing.items() if a != acc)) if len(by_filing) > 1 else set()
+            flags[i] = len(sh[i] & others) / len(sh[i]) >= RECUR_SHARE
+    return flags
+
+
 ROLES = [("human_ref", 0.60), ("ai_source", 0.20), ("validation", 0.20)]
 
 
@@ -122,7 +149,10 @@ def build(docs: pd.DataFrame) -> pd.DataFrame:
                          "ticker": d.ticker, "doc_type": d.doc_type, "period_end": d.period_end,
                          "filing_date": d.filing_date, "accession": d.accession, "role": role,
                          "n_words": len(p.split()), "text": p})
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    if len(out):
+        out["recurring"] = flag_recurring(out)
+    return out
 
 
 def main():
@@ -133,7 +163,9 @@ def main():
           f"(filed before {CHATGPT_RELEASE}); passages: {len(out):,}")
     print(out.pivot_table(index="doc_type", columns="role", values="passage_id",
                           aggfunc="count", fill_value=0).to_string())
-    print(f"\nMedian passage length: {out.n_words.median():.0f} words")
+    rec = out.groupby("doc_type").recurring.mean().round(3).to_dict()
+    print(f"\nRecurring template passages (kept as human text, not rewritten by the model): {rec}")
+    print(f"Median passage length: {out.n_words.median():.0f} words")
     print(f"Saved to {PROCESSED / 'passages.parquet'}")
 
 

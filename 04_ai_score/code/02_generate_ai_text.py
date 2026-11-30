@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from common.config import GEMINI_API_KEY, INTERIM, PROCESSED, SEED  # noqa: E402
 from llm_backends import QuotaExhausted, make_backend  # noqa: E402
 
-PROMPT_VERSION = "v2-2026-11-30"
+PROMPT_VERSION = "v3-2026-11-30"
 OUT_DIR = INTERIM / "ai_corpus"
 DOC_LABEL = {
     "10-K": "the Management's Discussion and Analysis section of an annual report (Form 10-K)",
@@ -57,6 +57,13 @@ Return only the paragraph, without a title, bullet points or comments.
 Notes:
 {outline}"""
 
+EXPAND = """The paragraph below is too short. Rewrite it as one fluent paragraph of {lo} to {hi} words,
+developing the same points in more depth: explain causes, effects and how the points connect.
+Do not add any new facts, numbers or names. Return only the paragraph.
+
+Paragraph:
+{text}"""
+
 POLISH = """Below is a paragraph from {label} of a large U.S. public company.
 Revise it to improve clarity, flow and readability, as a professional editor would.
 Keep every fact, number and name. Return only the revised paragraph.
@@ -68,6 +75,8 @@ Paragraph:
 def sample(passages: pd.DataFrame, per_type: int, seed: int = SEED) -> pd.DataFrame:
     """Up to per_type ai_source passages per document type, balanced across firms."""
     src = passages[passages.role == "ai_source"]
+    if "recurring" in src:                   # template text is not something a writer would draft
+        src = src[~src.recurring]
     parts = []
     for _, g in src.groupby("doc_type"):
         g = g.sample(frac=1, random_state=seed)               # shuffle
@@ -85,17 +94,21 @@ def clean(text: str) -> str:
 
 def generate_one(backend, row, mode: str) -> dict:
     label = DOC_LABEL[row.doc_type]
+    expanded = False
     if mode == "draft":
         outline = backend.complete(OUTLINE.format(label=label, text=row.text))
         lo, hi = int(row.n_words * 0.85), int(row.n_words * 1.15)
         ai = backend.complete(DRAFT.format(label=label, lo=lo, hi=hi, outline=outline))
+        if len(clean(ai).split()) < 0.75 * row.n_words:          # small models write short: one expansion
+            ai = backend.complete(EXPAND.format(lo=lo, hi=hi, text=clean(ai)))
+            expanded = True
     else:
         outline = ""
         ai = backend.complete(POLISH.format(label=label, text=row.text))
     return {"passage_id": row.passage_id, "ticker": row.ticker, "doc_type": row.doc_type,
             "mode": mode, "model": backend.name, "prompt_version": PROMPT_VERSION,
             "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "human_words": row.n_words, "ai_words": len(clean(ai).split()),
+            "human_words": row.n_words, "ai_words": len(clean(ai).split()), "expanded": expanded,
             "outline": outline, "ai_text": clean(ai)}
 
 
