@@ -34,6 +34,11 @@ def main():
     OUT.mkdir(exist_ok=True)
     df.sort_values(["ticker", "doc_type", "period_end"])[cols].to_csv(OUT / "section_check.csv", index=False)
 
+    if "method" in df:
+        chap = df[df.method == "chapter"]
+        if len(chap):
+            print("Found by chapter title (cross-reference-index filers):",
+                  ", ".join(sorted(chap.ticker.unique())), "\n")
     print(df.groupby("doc_type").n_words_section.describe(percentiles=[.1, .5, .9]).round(0).to_string())
     bad = df[df.status != "ok"].sort_values(["ticker", "doc_type", "period_end"])
     print(f"\n{len(bad)} document(s) not ok:")

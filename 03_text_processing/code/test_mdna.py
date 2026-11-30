@@ -143,3 +143,80 @@ def test_release_picked_by_sec_type_not_file_name():
 def test_release_8k_without_exhibit():
     sub = "<DOCUMENT>\n<TYPE>8-K\n<TEXT><p>Item 2.02</p></TEXT>\n</DOCUMENT>"
     assert process_document(sub, "ER")["status"] == "no_ex99"
+
+
+# Layouts of the four firms from headings_check.txt (Nov 2026)
+def _words(sentence, n):
+    return " ".join([sentence] * n)
+
+
+MDNA_PROSE = _words("Revenue rose as demand for our products grew in every region.", 150)   # ~1,650 words
+
+
+def test_pepsico_financial_statements_inside_item7_are_cut():
+    html = (f"<p>Item 7. Management’s Discussion and Analysis of Financial Condition and Results of Operations.</p>"
+            f"<p>OUR BUSINESS</p><p>Our Business Risks 34</p><p>NOTES TO THE CONSOLIDATED FINANCIAL STATEMENTS</p>"
+            f"<p>{MDNA_PROSE}</p><p>Consolidated Statement of Income</p><p>PepsiCo, Inc. and Subsidiaries</p>"
+            f"<p>Notes to the Consolidated Financial Statements</p><p>{_words('Note text on accounting policies.', 2000)}</p>"
+            f"<p>Item 7A. Quantitative and Qualitative Disclosures About Market Risk.</p><p>x</p>"
+            f"<p>Item 8. Financial Statements and Supplementary Data.</p>")
+    res = process_document(html, "10-K")
+    assert res["status"] == "ok" and res["method"] == "item"
+    assert "Note text on accounting" not in res["text"]
+    assert "Our Business Risks" in res["text"]          # internal TOC near the start is not a stop
+    assert 1_600 < res["n_words_section"] < 1_800
+
+
+def test_qualcomm_risk_factors_inside_10q_mdna_are_cut():
+    html = (f"<p>ITEM 2. MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS</p>"
+            f"<p>{MDNA_PROSE}</p><p>Risk Factors</p><p>{_words('Our business may suffer for many reasons.', 2500)}</p>"
+            f"<p>ITEM 3. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT MARKET RISK</p><p>x</p>"
+            f"<p>ITEM 4. CONTROLS AND PROCEDURES</p>")
+    res = process_document(html, "10-Q")
+    assert res["status"] == "ok"
+    assert "may suffer for many reasons" not in res["text"]
+
+
+def test_early_risk_factors_heading_does_not_cut_short_mdna():
+    html = (f"<p>Item 7. Management’s Discussion and Analysis</p><p>{_words('Overview of the year.', 75)}</p>"
+            f"<p>Risk Factors</p><p>{_words('See Item 1A for a discussion of risks we face today.', 90)}</p>"
+            f"<p>Item 7A. Quantitative and Qualitative Disclosures About Market Risk</p>")
+    res = process_document(html, "10-K")
+    assert res["status"] == "ok" and "Item 1A for a discussion" in res["text"]
+
+
+def test_intel_cross_reference_index_layout():
+    toc = ("<p>Table of Contents</p><p>Our Business 6</p><p>Management's Discussion and Analysis</p>"
+           "<p>Liquidity and Capital Resources 29</p><p>Quantitative and Qualitative Disclosures About Market Risk 33</p>"
+           "<p>Risk Factors</p><p>Form 10-K Cross-Reference Index 116</p>")
+    body = (f"<p>Our Business</p><p>{_words('We design and make chips.', 300)}</p>"
+            f"<p>Management's Discussion and Analysis</p><p>{MDNA_PROSE}</p><p>Table of Contents</p>"
+            f"<p>Liquidity and Capital Resources</p><p>{_words('Cash from operations funded investment.', 200)}</p>"
+            f"<p>Quantitative and Qualitative Disclosures About Market Risk</p><p>{_words('Rates moved.', 300)}</p>"
+            f"<p>Risk Factors</p><p>{_words('Competition is intense.', 500)}</p>")
+    index = ("<p>Form 10-K Cross-Reference Index</p><p>Part II</p>"
+             "<p>Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations:</p>"
+             "<p>Liquidity and capital resources Pages 29-32</p><p>Results of operations Pages 18-29</p>"
+             "<p>Item 7A. Quantitative and Qualitative Disclosures About Market Risk Pages 33</p>"
+             "<p>Item 8. Financial Statements and Supplementary Data Pages 56-108</p>")
+    res = process_document("<html><body>" + toc + body + index + "</body></html>", "10-K")
+    assert res["status"] == "ok" and res["method"] == "chapter"
+    assert "Cash from operations" in res["text"]       # liquidity is part of the chapter
+    assert "Rates moved" not in res["text"] and "chips" not in res["text"]
+
+
+def test_honeywell_repeated_page_headers_and_risk_factors_after_mdna():
+    page = f"<p>TABLE OF CONTENTS</p><p>MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL</p><p>{_words('Segment sales grew.', 150)}</p>"
+    html = ("<p>TABLE OF CONTENTS</p><p>Management’s Discussion and Analysis of Financial Condition and Results of Operations</p>"
+            "<p>Risk Factors</p><p>Form 10-K Cross-Reference Index</p>"
+            f"<p>MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS</p>"
+            f"<p>{_words('Overview of results.', 200)}</p>" + page * 4 +
+            f"<p>TABLE OF CONTENTS</p><p>RISK FACTORS</p><p>{_words('Macro risks matter.', 400)}</p>"
+            "<p>FORM 10-K CROSS-REFERENCE INDEX</p>"
+            "<p>ITEM 7 Management’s Discussion and Analysis of Financial Condition and Results of Operations</p>"
+            "<p>ITEM 7A. Quantitative and Qualitative Disclosures about Market Risks</p>"
+            "<p>ITEM 8 Financial Statements and Supplementary Data</p>")
+    res = process_document(html, "10-K")
+    assert res["status"] == "ok" and res["method"] == "chapter"
+    assert res["text"].count("Segment sales grew") == 600   # all four pages kept
+    assert "Macro risks" not in res["text"]

@@ -112,27 +112,83 @@ def heading_positions(pattern: re.Pattern, text: str) -> list[int]:
     return out
 
 
-def extract_section(text: str, doc_type: str) -> tuple[str, str]:
-    """From a start heading to the next end heading; of all such spans the
-    longest is kept (table-of-contents entries give tiny spans)."""
-    start_re, end_re = PATTERNS[doc_type]
-    starts = heading_positions(start_re, text)
-    if not starts:
-        return "", "not_found"
-    ends = heading_positions(end_re, text)
+# Headings that end the MD&A even when a firm keeps going under the same Item:
+# PepsiCo prints its financial statements inside Item 7, Qualcomm its full
+# risk factors inside the 10-Q MD&A (2019-2024). Only applied from STOP_AFTER
+# words into the section, so tables of contents and early cross-references
+# never cut it short.
+INNER_STOP = re.compile(
+    r"notes\s+to\s+(the\s+)?(condensed\s+)?consolidated(\s+condensed)?\s+financial\s+statements"
+    r"|consolidated(\s+condensed)?\s+(statements?\s+of\s+(income|operations|earnings|comprehensive|cash\s+flows|financial\s+position)"
+    r"|balance\s+sheets?)\b"
+    r"|report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm"
+    r"|risk\s+factors\s*(summary)?\s*:?\s*$",
+    re.I | re.M)
+STOP_AFTER = 1_000  # words
+
+# Firms with a "Form 10-K/10-Q Cross-Reference Index" (Intel, Honeywell) use
+# their own chapter titles; "Item 7" only appears in the index at the back.
+CROSS_REF_INDEX = re.compile(r"form\s+10-[kq]\s+cross.reference\s+index", re.I)
+CHAPTER_START = re.compile(r"management['’`s]*\s+discussion\s+and\s+analysis", re.I)
+CHAPTER_END = re.compile(
+    r"quantitative\s+and\s+qualitative\s+disclosures|risk\s+factors|financial\s+statements"
+    r"|controls\s+and\s+procedures|notes\s+to\s+(the\s+)?consolidated|consolidated\s+statements?\s+of"
+    r"|report\s+of\s+independent|form\s+10-[kq]\s+cross.reference", re.I)
+
+
+def _longest_span(text: str, starts: list[int], ends: list[int]) -> str:
     best = ""
     for s in starts:
         e = next((e for e in ends if e > s), None)
         span = text[s:e] if e else text[s:s + 400_000]
         if len(span) > len(best):
             best = span
-    if len(best.split()) < MIN_WORDS[doc_type]:
-        if re.search(r"incorporated\s+(herein\s+)?by\s+reference", best, re.I):
-            return best, "by_reference"
-        return best, "too_short"
-    if len(best.split()) > MAX_WORDS[doc_type]:
-        return best, "too_long"
-    return best, "ok"
+    return best
+
+
+def _cut_inner(section: str) -> str:
+    """Cut at the first financial-statement or risk-factor heading that comes
+    at least STOP_AFTER words into the section."""
+    words_before = 0
+    last = 0
+    for pos in heading_positions(INNER_STOP, section):
+        words_before += len(section[last:pos].split())
+        last = pos
+        if words_before >= STOP_AFTER:
+            return section[:pos]
+    return section
+
+
+def _status(section: str, doc_type: str) -> str:
+    n = len(section.split())
+    if n < MIN_WORDS[doc_type]:
+        if re.search(r"incorporated\s+(herein\s+)?by\s+reference", section, re.I):
+            return "by_reference"
+        return "too_short"
+    if n > MAX_WORDS[doc_type]:
+        return "too_long"
+    return "ok"
+
+
+def find_section(text: str, doc_type: str) -> tuple[str, str, str]:
+    """Return (section, status, method). method is "item" (Item 7 / Item 2
+    headings) or "chapter" (cross-reference-index filers)."""
+    start_re, end_re = PATTERNS[doc_type]
+    starts = heading_positions(start_re, text)
+    section = _cut_inner(_longest_span(text, starts, heading_positions(end_re, text))) if starts else ""
+    status = _status(section, doc_type) if starts else "not_found"
+    if status in ("too_short", "not_found") and CROSS_REF_INDEX.search(text):
+        chapter = _longest_span(text, heading_positions(CHAPTER_START, text),
+                                heading_positions(CHAPTER_END, text))
+        chapter = _cut_inner(chapter)
+        if len(chapter.split()) > len(section.split()):
+            return chapter, _status(chapter, doc_type), "chapter"
+    return section, status, "item"
+
+
+def extract_section(text: str, doc_type: str) -> tuple[str, str]:
+    section, status, _ = find_section(text, doc_type)
+    return section, status
 
 
 def extract_mdna(text: str) -> tuple[str, str]:
@@ -144,12 +200,12 @@ def process_document(raw: str, doc_type: str) -> dict:
     if doc_type == "ER" and "<DOCUMENT>" in raw[:5000].upper():
         raw = er_document(raw)
         if raw is None:
-            return {"status": "no_ex99", "n_words_doc": 0, "n_words_section": 0, "text": ""}
+            return {"status": "no_ex99", "method": "", "n_words_doc": 0, "n_words_section": 0, "text": ""}
     text = html_to_text(raw)
     if doc_type == "ER":
-        section = text
+        section, method = text, "whole"
         status = "ok" if len(text.split()) >= MIN_WORDS["ER"] else "too_short"
     else:
-        section, status = extract_section(text, doc_type)
-    return {"status": status, "n_words_doc": len(text.split()),
+        section, status, method = find_section(text, doc_type)
+    return {"status": status, "method": method, "n_words_doc": len(text.split()),
             "n_words_section": len(section.split()), "text": section}
