@@ -143,7 +143,7 @@ These came up when turning the proposal into a plan. Each one changes the code, 
 - [ ] Confirm WRDS access, and which transcript database is licensed
 - [ ] Email Eisfeldt, Schubert & Zhang about firm-level exposure data
 - [ ] Set up the Python environment (`requirements.txt`) and SEC EDGAR user-agent
-- [ ] Run the Stage A pipeline (`02_data_collection/README.md`): select the 20 firms, download and parse their documents, check 15 by hand
+- [x] Run the Stage A pipeline (`02_data_collection/README.md`): 20 firms, 1,240 documents, 100% parsed (30 Nov 2026)
 
 ---
 
