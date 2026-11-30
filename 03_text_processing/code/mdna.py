@@ -10,6 +10,7 @@ Every document gets a status instead of being dropped silently:
   too_short     a section was found but is shorter than the minimum
   too_long      longer than any real MD&A: the end heading was probably missed
   not_found     no MD&A heading found
+  no_ex99       an earnings 8-K with no Exhibit 99 (release not attached)
 """
 import re
 import warnings
@@ -52,6 +53,22 @@ def main_document(submission: str, types=("10-K", "10-K405", "10-KT")) -> str | 
 
 BLOCK_TAGS = ["p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
               "table", "section", "ul", "ol", "pre", "hr", "title"]
+
+
+def er_document(submission: str) -> str | None:
+    """The press release from an 8-K full submission: the document typed
+    EX-99.1, else the first EX-99.x. None if the 8-K has no EX-99."""
+    docs = []
+    for doc in _DOC.findall(submission):
+        m = _TYPE.search(doc)
+        body = _TEXT.search(doc)
+        if m:
+            docs.append((m.group(1).upper(), body.group(1) if body else doc))
+    for wanted in (lambda t: t in ("EX-99.1", "EX-99.01"), lambda t: t.startswith("EX-99")):
+        for typ, body in docs:
+            if wanted(typ):
+                return body
+    return None
 
 
 def html_to_text(html: str) -> str:
@@ -124,6 +141,10 @@ def extract_mdna(text: str) -> tuple[str, str]:
 
 
 def process_document(raw: str, doc_type: str) -> dict:
+    if doc_type == "ER" and "<DOCUMENT>" in raw[:5000].upper():
+        raw = er_document(raw)
+        if raw is None:
+            return {"status": "no_ex99", "n_words_doc": 0, "n_words_section": 0, "text": ""}
     text = html_to_text(raw)
     if doc_type == "ER":
         section = text

@@ -126,3 +126,20 @@ def test_toc_only_document_is_not_ok():
 def test_too_long_flag():
     html = "<p>Item 7. Management’s Discussion and Analysis</p><p>" + " ".join(["word"] * 31_000) + "</p>"
     assert process_document(html, "10-K")["status"] == "too_long"
+
+
+def test_release_picked_by_sec_type_not_file_name():
+    """Amgen-style 8-K: restated tables in EX-99.2, press release in EX-99.1."""
+    sub = ("<SEC-DOCUMENT>\n<DOCUMENT>\n<TYPE>8-K\n<SEQUENCE>1\n<TEXT><p>Item 2.02 Results</p></TEXT>\n</DOCUMENT>\n"
+           "<DOCUMENT>\n<TYPE>EX-99.2\n<SEQUENCE>3\n<FILENAME>amgn-ex992_2022331xq1.htm\n"
+           "<TEXT><p>Recast of 2021 quarterly data</p></TEXT>\n</DOCUMENT>\n"
+           "<DOCUMENT>\n<TYPE>EX-99.1\n<SEQUENCE>2\n<FILENAME>q1fy22pr.htm\n"
+           f"<TEXT>{ER}</TEXT>\n</DOCUMENT>\n</SEC-DOCUMENT>")
+    res = process_document(sub, "ER")
+    assert res["status"] == "ok" and "Third Quarter Results" in res["text"]
+    assert "Recast" not in res["text"]
+
+
+def test_release_8k_without_exhibit():
+    sub = "<DOCUMENT>\n<TYPE>8-K\n<TEXT><p>Item 2.02</p></TEXT>\n</DOCUMENT>"
+    assert process_document(sub, "ER")["status"] == "no_ex99"

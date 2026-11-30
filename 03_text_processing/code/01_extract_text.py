@@ -27,7 +27,8 @@ def main():
     filings = pd.read_csv(INTERIM / "filings.csv")
     rows = []
     for r in filings.itertuples():
-        f = DOCS / str(r.cik) / f"{r.accession}_{r.doc_type}.htm"
+        ext = "txt" if r.doc_type == "ER" else "htm"
+        f = DOCS / str(r.cik) / f"{r.accession}_{r.doc_type}.{ext}"
         if f.exists():
             res = process_document(f.read_text(encoding="utf-8", errors="ignore"), r.doc_type)
         else:

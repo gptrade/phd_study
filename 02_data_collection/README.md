@@ -31,6 +31,7 @@ python 02_data_collection/code/02_build_filing_list.py    # counts of 10-K / 10-
 python 02_data_collection/code/03_download_filings.py     # ~1,200 documents, roughly 10 minutes
 python 03_text_processing/code/01_extract_text.py         # extraction quality report (5-10 min)
 python 03_text_processing/code/02_check_sections.py       # where each section starts and ends
+python 03_text_processing/code/03_list_headings.py        # heading lines of documents not ok (diagnostic)
 
 python -m pytest 02_data_collection/code 03_text_processing/code   # offline tests
 ```
