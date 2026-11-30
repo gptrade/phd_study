@@ -27,20 +27,41 @@ from common.config import PROCESSED, RAW  # noqa: E402
 
 BABINA = RAW / "babina2024" / "data" / "ai_firm_map_2021.dta"
 LINK = HERE.parent / "output" / "sample_gvkey.csv"
-PRE = (2019, 2021)
+PRE_LAST, PRE_FIRST, PRE_YEARS = 2021, 2016, 3   # latest 3 years available in 2016-2021
+CRSP_TIC = RAW / "babina2024" / "data" / "crsp_return.dta"
 
 
 def exposure(panel: pd.DataFrame, link: pd.DataFrame) -> pd.DataFrame:
+    """Exposure = mean AI share over each firm's latest PRE_YEARS years with data
+    in PRE_FIRST..PRE_LAST (most firms 2019-2021; some files end earlier)."""
     df = panel.merge(link[["ticker", "gvkey"]], on="gvkey", how="inner")
     df["ai_share"] = df.aiempl / df.totalempl.where(df.totalempl > 0)
-    pre = df[df.year.between(*PRE)].groupby("ticker").agg(
-        ai_share_2019_21=("ai_share", "mean"), aiempl_2021=("aiempl", "last"),
-        totalempl_2021=("totalempl", "last"))
+    win = df[df.year.between(PRE_FIRST, PRE_LAST) & df.ai_share.notna()]
+    win = win.sort_values("year").groupby("ticker").tail(PRE_YEARS)
+    pre = win.groupby("ticker").agg(
+        ai_share_pre=("ai_share", "mean"), years_used=("year", lambda y: f"{y.min()}-{y.max()}"),
+        aiempl_last=("aiempl", "last"), totalempl_last=("totalempl", "last"))
     base = df[df.year == 2010].set_index("ticker").ai_share.rename("ai_share_2010")
     out = link.set_index("ticker")[["gvkey", "confidence"]].join(pre).join(base)
-    out["change_2010_21"] = out.ai_share_2019_21 - out.ai_share_2010
-    out["years_found"] = df.groupby("ticker").year.agg(lambda y: f"{y.min()}-{y.max()}")
-    return out.sort_values("ai_share_2019_21", ascending=False)
+    out["change_2010_pre"] = out.ai_share_pre - out.ai_share_2010
+    out["years_in_file"] = df.groupby("ticker").year.agg(lambda y: f"{y.min()}-{y.max()}")
+    return out.sort_values("ai_share_pre", ascending=False)
+
+
+def crosscheck_gvkeys(link: pd.DataFrame) -> pd.DataFrame:
+    """Compare our hand-written gvkeys with the ticker-gvkey pairs in the
+    package's crsp_return.dta (identifiers only; its returns are pseudo data)."""
+    if not CRSP_TIC.exists():
+        return pd.DataFrame()
+    c = pd.read_stata(CRSP_TIC, columns=["tic", "gvkey"]).dropna()
+    c["tic"] = c.tic.astype(str).str.upper().str.strip()
+    c["gvkey"] = c.gvkey.astype(int)
+    pairs = c.groupby("tic").gvkey.agg(lambda g: sorted(set(g)))
+    out = link[["ticker", "gvkey"]].copy()
+    out["package_gvkey"] = out.ticker.map(pairs)
+    out["check"] = [("not in file" if not isinstance(p, list) else
+                     "same" if g in p else "DIFFERENT") for g, p in zip(out.gvkey, out.package_gvkey)]
+    return out
 
 
 def main():
@@ -51,13 +72,15 @@ def main():
     link = pd.read_csv(LINK)
     out = exposure(panel, link)
     out.to_csv(PROCESSED / "ai_exposure.csv")
-    show = out.assign(ai_share_2019_21=lambda d: (100 * d.ai_share_2019_21).round(2),
-                      ai_share_2010=lambda d: (100 * d.ai_share_2010).round(2),
-                      change_2010_21=lambda d: (100 * d.change_2010_21).round(2))
+    show = out.assign(**{c: (100 * out[c]).round(2) for c in ["ai_share_2010", "ai_share_pre", "change_2010_pre"]})
     print("AI share of employees, % (Babina et al. data, Cognism resumes)\n")
-    print(show[["gvkey", "confidence", "years_found", "totalempl_2021", "aiempl_2021",
-                "ai_share_2010", "ai_share_2019_21", "change_2010_21"]].to_string())
-    missing = out[out.totalempl_2021.isna()].index.tolist()
+    print(show[["gvkey", "confidence", "years_in_file", "years_used", "totalempl_last", "aiempl_last",
+                "ai_share_2010", "ai_share_pre", "change_2010_pre"]].to_string())
+    check = crosscheck_gvkeys(link)
+    if len(check):
+        print("\nOur gvkeys vs ticker-gvkey pairs in the package (crsp_return.dta):")
+        print(check.to_string(index=False))
+    missing = out[out.totalempl_last.isna()].index.tolist()
     if missing:
         print(f"\nNo data for: {missing} -> check these gvkeys")
     print(f"\nSaved to {PROCESSED / 'ai_exposure.csv'}")

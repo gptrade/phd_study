@@ -48,9 +48,10 @@ def is_boilerplate(passage: str) -> bool:
 
 
 RECUR_NGRAM = 8          # word 8-grams
-RECUR_SHARE = 0.8        # >= 80% of a passage's 8-grams appear in another filing of the same firm
-# (50% flagged ordinary MD&A, because next year's filing repeats this year's
-#  figures as the comparison period; template text repeats near-verbatim)
+RECUR_SHARE = 0.95       # near-verbatim: >= 95% of a passage's 8-grams appear in another filing of the same firm
+# (50% and 80% flagged ordinary MD&A, because next year's filing repeats this
+#  year's figures as the comparison period; the Stage A distribution has a mass
+#  at exactly 1.0 for 10-Q and ER: template text is copied verbatim)
 
 
 def _shingles(text: str, n: int = RECUR_NGRAM) -> set:
