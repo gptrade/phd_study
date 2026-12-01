@@ -76,3 +76,32 @@ def test_validation_simulation_passes():
     spec.loader.exec_module(syn)
     res = syn.simulate(LR_H, LR_A, alphas=[0.0, 0.05, 0.2], sizes=[200], reps=20)
     assert (res.bias.abs() < 0.03).all()
+
+
+def test_cluster_bootstrap_wider_than_sentence_bootstrap_when_documents_differ():
+    # documents differ in AI share (0% or 40%): sentence resampling understates uncertainty
+    docs = [np.concatenate([LR_A[i * 8:(i * 8) + (8 if i % 2 else 0)], LR_H[i * 12:(i + 1) * 12]]) for i in range(40)]
+    draws = wf.cluster_bootstrap(docs, n=200, seed=1)
+    lo_c, hi_c = np.percentile(draws, [2.5, 97.5])
+    lo_s, hi_s = wf.bootstrap(np.concatenate(docs), n=200, seed=1)
+    assert (hi_c - lo_c) > (hi_s - lo_s)
+
+
+def test_pre_post_detects_a_rise():
+    import importlib.util
+    import pandas as pd
+    spec = importlib.util.spec_from_file_location(
+        "pp", HERE.parents[1] / "06_adoption_descriptives" / "code" / "01_pre_post.py")
+    pp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pp)
+    lrs, rows = {}, []
+    for i in range(60):
+        post = i >= 30
+        k = 4 if post else 0
+        lrs[f"d{i}"] = np.concatenate([LR_A[i * 4:i * 4 + k], LR_H[i * 15:(i + 1) * 15]])
+        rows.append({"accession": f"d{i}", "doc_type": "10-Q", "post": post, "in_sample": False,
+                     "filing_date": "2024-05-01" if post else "2021-05-01"})
+    res = pp.pre_post(pd.DataFrame(rows), lrs, draws=200)
+    allrow = res[res.doc_type == "all"].iloc[0]
+    assert allrow.alpha_pre < 0.02 and 0.15 < allrow.alpha_post < 0.30
+    assert allrow.diff_lo > 0 and allrow.p_one_sided < 0.05

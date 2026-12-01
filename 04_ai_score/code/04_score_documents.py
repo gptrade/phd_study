@@ -10,10 +10,12 @@ is biased towards zero, so time-series results use out-of-sample documents
 only (pre-ChatGPT "validation" documents and every post-ChatGPT document).
 
 Per quarter and document type: sentences pooled across firms (out-of-sample
-documents), alpha with a 95% interval: the first picture of adoption.
+documents), alpha with a 95% interval from resampling whole documents
+(sentences within a filing are not independent): the first picture of adoption.
 
 Outputs:
   data/processed/ai_score_<vocab>.parquet              one row per document
+  data/processed/ai_logratios_<vocab>.parquet          per-sentence log ratios (for 06 tests)
   04_ai_score/output/ai_share_by_quarter_<vocab>.csv   quarterly series (aggregate, shareable)
   04_ai_score/output/ai_share_by_quarter_<vocab>.png   figure (needs matplotlib)
 """
@@ -28,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
 from common.config import CHATGPT_RELEASE, PROCESSED, SEED  # noqa: E402
-from wordfreq import Model, Tokenizer, bootstrap, mle_alpha, sentences  # noqa: E402
+from wordfreq import Model, Tokenizer, bootstrap, cluster_bootstrap, mle_alpha, sentences  # noqa: E402
 
 OUT = HERE.parent / "output"
 
@@ -37,8 +39,10 @@ def quarterly(docs: pd.DataFrame, lrs: dict) -> pd.DataFrame:
     rows = []
     oos = docs[~docs.in_sample]
     for (dt, q), g in oos.groupby(["doc_type", "quarter"]):
-        lr = np.concatenate([lrs[a] for a in g.accession if len(lrs[a])]) if len(g) else np.array([])
-        lo, hi = bootstrap(lr, n=200, seed=SEED)
+        groups = [lrs[a] for a in g.accession if len(lrs[a])]
+        lr = np.concatenate(groups) if groups else np.array([])
+        draws = cluster_bootstrap(groups, n=300, seed=SEED)          # resample documents, not sentences
+        lo, hi = (np.percentile(draws, [2.5, 97.5]) if len(draws) else (np.nan, np.nan))
         rows.append({"doc_type": dt, "quarter": q, "n_docs": len(g), "n_firms": g.ticker.nunique(),
                      "n_sentences": len(lr), "alpha": mle_alpha(lr), "lo": lo, "hi": hi})
     return pd.DataFrame(rows)
@@ -96,6 +100,8 @@ def main():
             print(f"  {i}/{len(docs)}")
     scores = docs.drop(columns=["text"]).merge(pd.DataFrame(rows), on="accession")
     scores.to_parquet(PROCESSED / f"ai_score_{args.vocab}.parquet", index=False)
+    pd.DataFrame({"accession": list(lrs), "log_ratio": [v.tolist() for v in lrs.values()]}).to_parquet(
+        PROCESSED / f"ai_logratios_{args.vocab}.parquet", index=False)   # per-sentence, for tests in 06
 
     q = quarterly(scores, lrs)
     OUT.mkdir(exist_ok=True)

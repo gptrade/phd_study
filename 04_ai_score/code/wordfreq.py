@@ -137,6 +137,22 @@ def bootstrap(log_ratio: np.ndarray, n: int = 200, seed: int = 0) -> tuple[float
     return float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))
 
 
+def cluster_bootstrap(groups: list, n: int = 500, seed: int = 0, stat=None) -> np.ndarray:
+    """Resample whole documents (lists of per-sentence log ratios) with
+    replacement: sentences within a filing are not independent, so this is
+    the honest interval for pooled estimates. Returns the n draws of alpha
+    (or of stat(groups_resampled) if given)."""
+    groups = [g for g in groups if len(g)]
+    if len(groups) < 2:
+        return np.array([])
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        pick = [groups[i] for i in rng.integers(0, len(groups), len(groups))]
+        out.append(stat(pick) if stat else mle_alpha(np.concatenate(pick)))
+    return np.array(out)
+
+
 def stable_split(key: str, share: float, seed: int) -> bool:
     """Deterministic pseudo-random split (same on every computer)."""
     import hashlib
