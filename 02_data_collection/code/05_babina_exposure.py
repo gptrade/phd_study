@@ -30,6 +30,8 @@ DATA = RAW / "babina2024" / "data"
 SOURCES = ["ai_firm_map_2021.dta", "ai_firm_map_aitech.dta", "ai_firm_map.dta"]   # in order of preference
 BABINA = DATA / SOURCES[0]
 MIN_COVERAGE = 0.25   # drop firm-years whose counted employees fall below 25% of the firm's own peak
+MIN_COUNTED = 5_000   # below this many counted employees the AI share is noise (1-3 AI workers): set missing
+LOW_COVERAGE = {"COST": "about 3% of ~300,000 employees counted (warehouse staff rarely have online resumes)"}
 LINK = HERE.parent / "output" / "sample_gvkey.csv"
 PRE_LAST, PRE_FIRST, PRE_YEARS = 2021, 2010, 3   # latest 3 well-covered years in 2010-2021
 
@@ -49,6 +51,11 @@ def exposure(panel: pd.DataFrame, link: pd.DataFrame) -> pd.DataFrame:
     base = df[df.year == 2010].set_index("ticker").ai_share.rename("ai_share_2010")
     out = link.set_index("ticker")[["gvkey", "confidence"]].join(pre).join(base)
     out["change_2010_pre"] = out.ai_share_pre - out.ai_share_2010
+    out["reliable"] = out.totalempl_last >= MIN_COUNTED
+    out["ai_share_raw"] = out.ai_share_pre
+    out.loc[~out.reliable, ["ai_share_pre", "change_2010_pre"]] = float("nan")
+    out["note"] = out.index.map(lambda t: LOW_COVERAGE.get(t, ""))
+    out.loc[~out.reliable, "note"] = "fewer than 5,000 counted employees: exposure set missing"
     out["years_in_file"] = df.groupby("ticker").year.agg(lambda y: f"{y.min()}-{y.max()}")
     out["years_dropped_low_coverage"] = df[~df.covered & (df.year >= 2010)].groupby("ticker").year.agg(
         lambda y: ",".join(str(v) for v in sorted(y)))
@@ -80,10 +87,14 @@ def main():
     link = pd.read_csv(LINK)
     out = exposure(panel, link)
     out.to_csv(PROCESSED / "ai_exposure.csv")
-    show = out.assign(**{c: (100 * out[c]).round(2) for c in ["ai_share_2010", "ai_share_pre", "change_2010_pre"]})
+    show = out.assign(**{c: (100 * out[c]).round(2) for c in ["ai_share_2010", "ai_share_raw", "ai_share_pre", "change_2010_pre"]})
     print("AI share of employees, % (Babina et al. data, Cognism resumes)\n")
-    print(show[["gvkey", "source", "years_in_file", "years_dropped_low_coverage", "years_used", "totalempl_last",
-                "aiempl_last", "ai_share_2010", "ai_share_pre", "change_2010_pre"]].to_string())
+    print(show[["gvkey", "source", "years_used", "totalempl_last", "aiempl_last", "reliable",
+                "ai_share_raw", "ai_share_pre", "change_2010_pre"]].to_string())
+    notes = out[out.note != ""].note
+    if len(notes):
+        print("\nNotes:\n" + "\n".join(f"  {t}: {n}" for t, n in notes.items()))
+    print(f"\nReliable exposure for {int(out.reliable.sum())} of {len(out)} firms (>= {MIN_COUNTED:,} counted employees).")
     print(f"\nYears with counted employees below {MIN_COVERAGE:.0%} of the firm's peak are dropped (resume coverage collapse).")
     missing = out[out.totalempl_last.isna()].index.tolist()
     if missing:
