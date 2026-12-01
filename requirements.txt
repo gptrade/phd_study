@@ -25,3 +25,7 @@ matplotlib
 
 # AI reference corpus: local open models on Apple Silicon (Mac M1-M4 only)
 # install separately:  python -m pip install mlx-lm
+
+# Word-type tagging for the AI score (adjectives):
+#   python -m pip install spacy matplotlib
+#   python -m spacy download en_core_web_sm

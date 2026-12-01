@@ -36,6 +36,20 @@ python 04_ai_score/code/02_generate_ai_text.py --model gemini:gemini-2.5-flash
 - **Why two sources:** firms most likely used commercial assistants (ChatGPT, Copilot). A commercial-family model (Gemini) plus an open model (Qwen) keeps the score from fitting one model's style; scores built from each source separately are a robustness check.
 - Model names change; any `mlx-community/...-Instruct-4bit` repository on Hugging Face, or any model listed in Google AI Studio, can be passed to `--model`.
 
+## Run: building the score (after the AI corpus exists)
+
+```bash
+python -m pip install spacy matplotlib && python -m spacy download en_core_web_sm   # once
+python 04_ai_score/code/03_fit_distributions.py --vocab adj           # word frequencies, human vs AI
+python 05_score_validation/code/01_synthetic_mixtures.py --vocab adj  # known-share recovery test
+python 04_ai_score/code/04_score_documents.py --vocab adj             # every document + quarterly figure
+```
+
+- **Estimator (Liang et al. 2024):** sentence-level word occurrence; p_w from deduplicated `human_ref` sentences, q_w from 80% of the AI passages (20% held out). A group of sentences is a mixture with AI share alpha, estimated by maximum likelihood (concave; bisection), 95% bootstrap interval.
+- **Vocabularies:** `adj` (main, as in Liang et al.), `adv`, `verb`, `content` (robustness).
+- **In-sample flag:** documents whose passages fitted the model are excluded from time-series results; pre-ChatGPT comparisons use `validation` documents only.
+- **Validation:** mixtures of held-out human and AI sentences at known shares (0-50%), 200 and 1,000 sentences; pass if mean error <= 5 pp.
+
 ## Tasks
 - [ ] Human reference corpus: random pre-2022 MD&As, held out from the test set
 - [ ] AI reference corpus: generate with 2–3 different LLMs to avoid fitting one model's style
