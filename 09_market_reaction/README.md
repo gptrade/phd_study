@@ -14,6 +14,9 @@ Market-outcome panel and regression tables.
 ## Method
 Idiosyncratic volatility (residuals from Fama–French 3-factor model) around filings; abnormal trading volume; bid-ask spread as the information-asymmetry proxy; earnings response coefficient; post-announcement drift.
 
+## Status
+Market measures (CAR [-1,+1], abnormal volume, volatility before/after) are built in `02_data_collection/code/08_build_panel.py`; first regressions run with the analyst outcomes in `08_analyst_forecasts/code/01_first_regressions.py`.
+
 ## Tasks
 - [ ] Event windows [-1,+1] and [+2,+60]
 - [ ] Spread and volume measures from CRSP daily
