@@ -57,6 +57,15 @@ Coverage: January 2016 to December 2026, so lags and the pre-period exist before
 
 **First run, 13 Dec 2026.** All 20 firms linked; Walmart and Linde confirmed NYSE on 30 Nov 2022. Intuit's hand-written gvkey (025180) was wrong; corrected to 027928 in `output/sample_gvkey.csv`, all others confirmed. CRSP daily in this subscription ends 31 Dec 2025 (annual update), so `comp_secd` (Compustat daily prices) covers 2026; the 2016–2025 overlap checks that the two agree.
 
+## Build the analysis panel
+
+```bash
+python 02_data_collection/code/08_build_panel.py --vocab adj
+python -m pytest 02_data_collection/code/test_panel.py   # offline tests
+```
+
+One row per scored document, with its AI share, Compustat controls (size, market-to-book, leverage, ROA, loss, R&D), Babina AI exposure, analyst measures for the next fiscal quarter around the filing date (number of analysts, dispersion, forecast error, revisions), and market measures (CAR [-1,+1], abnormal volume, return volatility before and after). Definitions are at the top of the script. Saved as `data/processed/panel_docs_<vocab>.parquet` (licensed, not committed); `output/panel_coverage_<vocab>.csv` and `output/returns_check.csv` are safe to commit.
+
 ## Method notes
 - Size uses public float, each firm's latest value dated between June 2021 and 30 Nov 2022, read from the firm's own history so every fiscal calendar is covered.
 - Sanity filter: some small filers tag the float in the wrong unit (values 1,000x too large). A value above $3.5 trillion, or above 50x the firm's total assets, is dropped; dropped firms are printed and saved in `output/sample_dropped.csv`. Float excludes insider holdings, so founder-controlled firms (e.g. Meta, Tesla) rank lower than on total market cap. Stage B can switch to CRSP market cap at the same date.
@@ -68,7 +77,8 @@ Coverage: January 2016 to December 2026, so lags and the pre-period exist before
 - [ ] Run Stage A and commit `output/sample_firms.csv`
 - [x] WRDS access confirmed (13 Dec 2026); WRDS link and download scripts written (06, 07, tested offline)
 - [x] Run 06 and 07; replace hand-written gvkeys with confirmed ones (INTU corrected)
-- [ ] Re-run `05_babina_exposure.py` with the corrected Intuit gvkey
+- [x] Re-run `05_babina_exposure.py` with the corrected Intuit gvkey (INTU 1.28%; 17 of 20 reliable)
+- [ ] Build the document-level panel (`08_build_panel.py`)
 - [ ] Transcript database
 - [ ] Request firm-level exposure data; download Felten et al. AIOE as a fallback
 - [ ] Stage B: full-index 10-K list for the universe, WRDS pulls, CIK–GVKEY–PERMNO–IBES links
