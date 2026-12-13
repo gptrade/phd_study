@@ -51,7 +51,7 @@ def load_sample() -> pd.DataFrame:
 
 def check_gvkeys(db, s: pd.DataFrame) -> pd.DataFrame:
     comp = db.raw_sql(
-        "select gvkey, cik, conm, tic from comp.company "
+        "select gvkey, cik, conm from comp.company "
         f"where cik in {sql_list(s.cik10)} or gvkey in {sql_list(s.gvkey)}")
     by_gv = comp.set_index("gvkey")
     by_cik = comp.dropna(subset=["cik"]).groupby("cik")["gvkey"].apply(list)
