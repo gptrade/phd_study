@@ -134,7 +134,10 @@ def market_measures(docs, daily, ff):
 # ---------------------------------------------------------------- analyst measures
 def analyst_measures(docs, det, act):
     """Forecasts for the next fiscal quarter around each document's filing date."""
-    det = det[(det.fpi.astype(str) == "6") & det.value.notna()].copy()
+    # Quarterly forecasts, chosen by the quarter they target (fpedats), not by horizon:
+    # before a release, next quarter's forecasts carry fpi 7 (two quarters ahead);
+    # after it, the same quarter is fpi 6. Keeping fpi 6 only loses the pre forecasts.
+    det = det[det.fpi.astype(str).isin(["6", "7"]) & det.value.notna()].copy()
     det["value"] = pd.to_numeric(det["value"], errors="coerce")
     det["fpedats"] = pd.to_datetime(det.fpedats)
     det["anndats"] = pd.to_datetime(det.anndats)
@@ -260,7 +263,8 @@ def main():
     docs.to_parquet(path, index=False)
 
     show = ["alpha", "size", "mtb", "roa", "car_m1p1", "abvol_0p1", "vol_post",
-            "n_analysts_post", "disp_post", "ferr_post", "abs_rev", "ai_share_pre"]
+            "n_analysts_pre", "n_analysts_post", "disp_pre", "disp_post", "ferr_post",
+            "rev_share", "abs_rev", "ai_share_pre"]
     cov = docs.groupby("doc_type")[[c for c in show if c in docs]].count()
     cov.insert(0, "documents", docs.groupby("doc_type").size())
     cov.to_csv(OUT / f"panel_coverage_{args.vocab}.csv")

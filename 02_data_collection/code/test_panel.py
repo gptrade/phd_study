@@ -103,3 +103,17 @@ def test_controls_survive_parquet_string_types(tmp_path):
                          "period_end": ["2025-09-27", "2025-09-27"]})
     c = panel.controls(docs, fq).set_index("accession")
     assert c.loc["a1", "lev"] == 0.1 and "a2" not in c.index
+
+
+def test_pre_forecasts_labelled_two_quarters_ahead_are_used():
+    """Before the release, next quarter is fpi 7; after it, fpi 6. Both count."""
+    det = pd.DataFrame({"ticker": "AAPL", "fpi": ["7", "7", "6", "6"], "analys": [1, 2, 1, 2],
+                        "fpedats": ["2025-12-31"] * 4,
+                        "anndats": ["2025-10-01", "2025-10-05", "2025-11-01", "2025-11-02"],
+                        "value": [2.00, 2.10, 2.20, 2.10]})
+    act = pd.DataFrame({"ticker": "AAPL", "pends": ["2025-12-31"], "pdicity": ["QTR"], "value": [2.2]})
+    docs = pd.DataFrame({"accession": ["er"], "ibes_ticker": ["AAPL"], "prc_m1": [100.0],
+                         "filing_date": ["2025-10-30"], "period_end": ["2025-09-27"]})
+    a = panel.analyst_measures(docs, det, act).iloc[0]
+    assert a.n_analysts_pre == 2 and a.rev_share == 1.0
+    assert abs(a.abs_rev - 0.10 / 100) < 1e-12 and pd.notna(a.disp_pre)
