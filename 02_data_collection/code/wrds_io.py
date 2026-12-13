@@ -29,9 +29,9 @@ def connect():
 
 
 def readable(db, table: str) -> bool:
-    """True if this account can query lib.table."""
+    """True if this account can query lib.table (reads no data)."""
     try:
-        db.raw_sql(f"select * from {table} limit 1")
+        db.raw_sql(f"select 1 as ok from {table} limit 1")
         return True
     except Exception:
         return False
@@ -44,6 +44,22 @@ def first_readable(db, candidates: list[str]) -> str | None:
     return None
 
 
+def column_types(db, table: str) -> dict[str, str]:
+    """{column: data_type} from information_schema; empty if not visible."""
+    schema, name = table.split(".")
+    try:
+        df = db.raw_sql(
+            "select column_name, data_type from information_schema.columns "
+            f"where table_schema = '{schema}' and table_name = '{name}'")
+    except Exception:
+        return {}
+    return dict(zip(df["column_name"], df["data_type"]))
+
+
+def is_datelike(data_type: str) -> bool:
+    return "date" in data_type or "time" in data_type
+
+
 def sql_list(values) -> str:
     """('a','b') literal for an IN clause; values are identifiers we control."""
     vals = sorted({str(v) for v in values if pd.notna(v)})
@@ -53,22 +69,38 @@ def sql_list(values) -> str:
 
 
 def query(db, table: str, cols: list[str], where: str, date_cols=(), rename=None):
-    """Select named columns; if WRDS has renamed one, retry with every column so a
-    single changed name does not lose the table. Returns (frame, note)."""
+    """Select columns from a WRDS table, safely.
+
+    * Dates are fetched as text and parsed by pandas. psycopg2's own date
+      conversion crashed Python 3.14 (segmentation fault) on 13 Dec 2026.
+    * Columns WRDS has dropped or renamed are skipped and named in the note,
+      instead of failing the whole table. cols = ["*"] takes every column.
+    Returns (frame, note)."""
     rename = rename or {}
-    def run(select):
-        df = db.raw_sql(f"select {select} from {table} where {where}")
-        df = df.rename(columns=rename)
-        for c in date_cols:
-            if c in df:
-                df[c] = pd.to_datetime(df[c], errors="coerce")
-        return df
-    try:
-        return run(", ".join(cols)), ""
-    except Exception as e:
-        first = str(e).splitlines()[0][:150]
-        print(f"  named columns failed ({first}); retrying with all columns")
-        return run("*"), "all columns (a named column was missing)"
+    types = column_types(db, table)
+    if types:
+        wanted = list(types) if cols == ["*"] else cols
+        missing = [c for c in wanted if c not in types]
+        use = [c for c in wanted if c in types]
+        dated = {c for c in use if is_datelike(types[c])}
+    else:                                   # catalogue not visible: trust the list
+        if cols == ["*"]:
+            raise RuntimeError(f"cannot list the columns of {table}")
+        missing, use = [], cols
+        dated = {c for c in use if rename.get(c, c) in date_cols}
+    if not use:
+        raise RuntimeError(f"none of the requested columns exist in {table}")
+    select = ", ".join(f"{c}::text as {c}" if c in dated else c for c in use)
+    df = db.raw_sql(f"select {select} from {table} where {where}")
+    df = df.rename(columns=rename)
+    parse = {c for c in dated if not types or "date" in types[c] or "timestamp" in types[c]}
+    for c in {rename.get(c, c) for c in parse} | set(date_cols):
+        if c in df:
+            df[c] = pd.to_datetime(df[c], errors="coerce")
+    note = f"missing columns: {', '.join(missing)}" if missing else ""
+    if missing:
+        print(f"  {note}")
+    return df, note
 
 
 def save(df: pd.DataFrame, name: str) -> Path:

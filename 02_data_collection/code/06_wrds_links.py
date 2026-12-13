@@ -40,10 +40,10 @@ def cik10(x) -> str:
 def load_sample() -> pd.DataFrame:
     firms = pd.read_csv(OUT / "sample_firms.csv")[["rank", "cik", "ticker", "name"]]
     gv = pd.read_csv(OUT / "sample_gvkey.csv")[["ticker", "gvkey"]]
-    s = firms.merge(gv, on="ticker", how="left")
+    s = firms.merge(gv, on="ticker", how="left").copy()
     extra = pd.DataFrame({"ticker": list(EXTRA_CHECK), "cik": list(EXTRA_CHECK.values()),
                           "rank": None, "name": None, "gvkey": None})
-    s = pd.concat([s, extra], ignore_index=True)
+    s = pd.concat([s, extra], ignore_index=True).copy()
     s["cik10"] = s["cik"].map(cik10)
     s["gvkey"] = s["gvkey"].map(lambda g: str(int(g)).zfill(6) if pd.notna(g) else None)
     return s
@@ -71,11 +71,13 @@ def check_gvkeys(db, s: pd.DataFrame) -> pd.DataFrame:
 
 def add_permno(db, s: pd.DataFrame) -> pd.DataFrame:
     link = db.raw_sql(
-        "select gvkey, lpermno as permno, linktype, linkprim, linkdt, linkenddt "
+        "select gvkey, lpermno as permno, linktype, linkprim, "
+        "linkdt::text as linkdt, linkenddt::text as linkenddt "
         "from crsp.ccmxpf_lnkhist "
         f"where gvkey in {sql_list(s.gvkey)} "
-        "and linktype in ('LU','LC') and linkprim in ('P','C')",
-        date_cols=["linkdt", "linkenddt"])
+        "and linktype in ('LU','LC') and linkprim in ('P','C')")
+    link["linkdt"] = pd.to_datetime(link["linkdt"], errors="coerce")
+    link["linkenddt"] = pd.to_datetime(link["linkenddt"], errors="coerce")  # NULL = still active
     d = pd.Timestamp(SIZE_DATE)
     link["linkenddt"] = link["linkenddt"].fillna(pd.Timestamp("2099-12-31"))
     on = link[(link.linkdt <= d) & (link.linkenddt >= d)]
@@ -92,14 +94,14 @@ def add_exchange(db, s: pd.DataFrame) -> pd.DataFrame:
     t = first_readable(db, ["crsp.stksecurityinfohist", "crsp.stocknames"])
     if t == "crsp.stksecurityinfohist":
         x = db.raw_sql(
-            "select permno, secinfostartdt as start, secinfoenddt as end_, primaryexch "
+            "select permno, primaryexch "
             f"from {t} where permno in {plist} "
             f"and secinfostartdt <= '{SIZE_DATE}' and secinfoenddt >= '{SIZE_DATE}'")
         x["nasdaq"] = x["primaryexch"].eq("Q")
         x["exchange"] = x["primaryexch"].map({"Q": "Nasdaq", "N": "NYSE", "A": "NYSE American"})
     elif t == "crsp.stocknames":
         x = db.raw_sql(
-            "select permno, namedt as start, nameenddt as end_, exchcd "
+            "select permno, exchcd "
             f"from {t} where permno in {plist} "
             f"and namedt <= '{SIZE_DATE}' and nameenddt >= '{SIZE_DATE}'")
         x["nasdaq"] = x["exchcd"].eq(3)
@@ -120,8 +122,10 @@ def add_ibes(db, s: pd.DataFrame) -> pd.DataFrame:
         return s.assign(ibes_ticker=None)
     permnos = s.permno.dropna().astype(int).astype(str)
     x = db.raw_sql(
-        f"select ticker as ibes_ticker, permno, sdate, edate, score from {t} "
-        f"where permno in ({','.join(permnos)})", date_cols=["sdate", "edate"])
+        f"select ticker as ibes_ticker, permno, sdate::text as sdate, edate::text as edate, score "
+        f"from {t} where permno in ({','.join(permnos)})")
+    x["sdate"] = pd.to_datetime(x["sdate"], errors="coerce")
+    x["edate"] = pd.to_datetime(x["edate"], errors="coerce")
     d = pd.Timestamp(SIZE_DATE)
     x = x[(x.sdate <= d) & (x.edate.fillna(pd.Timestamp('2099-12-31')) >= d)]
     x = x.sort_values("score").drop_duplicates("permno")      # score 1 = best match
