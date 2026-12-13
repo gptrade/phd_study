@@ -38,6 +38,23 @@ python -m pytest 02_data_collection/code 03_text_processing/code   # offline tes
 
 Expected per firm: 7–8 10-Ks, 23–24 10-Qs, and one earnings release per 10-K/10-Q. Releases are matched to periods (the last Item 2.02 8-K between the period end and the 10-Q/10-K filing), because some Item 2.02 8-Ks are not results releases: Tesla also files quarterly delivery numbers this way. Item 2.02 8-Ks not used are listed in `data/interim/er_unmatched.csv`. A line ending in `<- N period(s) without a release` needs a look.
 
+## Run the WRDS pulls (20 firms)
+
+Needs `WRDS_USERNAME=<your WRDS username>` in `.env`. The first connection asks for your WRDS password and offers to save it in `~/.pgpass` (answer `y`); approve the Duo push on your phone.
+
+```bash
+python 02_data_collection/code/06_wrds_links.py        # gvkey, PERMNO, I/B/E/S ticker, exchange on 30 Nov 2022 (1 min)
+python 02_data_collection/code/07_wrds_download.py     # Compustat, CRSP daily, Fama-French, I/B/E/S (5-10 min)
+python -m pytest 02_data_collection/code/test_wrds.py  # offline tests
+```
+
+| Step | Output (licensed, never committed) | Committed check |
+|---|---|---|
+| 06 | `data/interim/wrds_links.parquet`: ticker, CIK, gvkey, PERMNO, I/B/E/S ticker, exchange | `output/wrds_link_check.csv` (yes/no flags) |
+| 07 | `data/raw/wrds/comp_funda, comp_fundq, crsp_daily, ff_daily, ibes_summary, ibes_detail, ibes_actuals .parquet` | `output/wrds_summary.csv` (rows, firms, date range) |
+
+Coverage: January 2016 to December 2026, so lags and the pre-period exist before the FY2019 text sample. I/B/E/S forecasts: EPS, one and two fiscal years ahead (fpi 1, 2) and one and two quarters ahead (fpi 6, 7). CRSP: the current CIZ file `crsp.dsf_v2`, or the legacy `crsp.dsf` where the account still has only that. If WRDS has renamed a column, the script retries the table with all columns and notes it in the summary; a table the account cannot read is reported and skipped, not fatal. Step 06 also checks Walmart and Linde, which were excluded by hand as NYSE-listed.
+
 ## Method notes
 - Size uses public float, each firm's latest value dated between June 2021 and 30 Nov 2022, read from the firm's own history so every fiscal calendar is covered.
 - Sanity filter: some small filers tag the float in the wrong unit (values 1,000x too large). A value above $3.5 trillion, or above 50x the firm's total assets, is dropped; dropped firms are printed and saved in `output/sample_dropped.csv`. Float excludes insider holdings, so founder-controlled firms (e.g. Meta, Tesla) rank lower than on total market cap. Stage B can switch to CRSP market cap at the same date.
@@ -47,7 +64,9 @@ Expected per firm: 7–8 10-Ks, 23–24 10-Qs, and one earnings release per 10-K
 ## Tasks
 - [x] EDGAR client, sample selection, filing list, downloader (tested offline)
 - [ ] Run Stage A and commit `output/sample_firms.csv`
-- [ ] Confirm WRDS access and the transcript database
+- [x] WRDS access confirmed (13 Dec 2026); WRDS link and download scripts written (06, 07, tested offline)
+- [ ] Run 06 and 07; replace hand-written gvkeys with confirmed ones
+- [ ] Transcript database
 - [ ] Request firm-level exposure data; download Felten et al. AIOE as a fallback
 - [ ] Stage B: full-index 10-K list for the universe, WRDS pulls, CIK–GVKEY–PERMNO–IBES links
 
