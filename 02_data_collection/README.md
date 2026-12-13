@@ -51,9 +51,11 @@ python -m pytest 02_data_collection/code/test_wrds.py  # offline tests
 | Step | Output (licensed, never committed) | Committed check |
 |---|---|---|
 | 06 | `data/interim/wrds_links.parquet`: ticker, CIK, gvkey, PERMNO, I/B/E/S ticker, exchange | `output/wrds_link_check.csv` (yes/no flags) |
-| 07 | `data/raw/wrds/comp_funda, comp_fundq, crsp_daily, ff_daily, ibes_summary, ibes_detail, ibes_actuals .parquet` | `output/wrds_summary.csv` (rows, firms, date range) |
+| 07 | `data/raw/wrds/comp_funda, comp_fundq, crsp_daily, comp_secd, ff_daily, ibes_summary, ibes_detail, ibes_actuals .parquet` | `output/wrds_summary.csv` (rows, firms, date range) |
 
 Coverage: January 2016 to December 2026, so lags and the pre-period exist before the FY2019 text sample. I/B/E/S forecasts: EPS, one and two fiscal years ahead (fpi 1, 2) and one and two quarters ahead (fpi 6, 7). CRSP: the current CIZ file `crsp.dsf_v2`, or the legacy `crsp.dsf` where the account still has only that. If WRDS has renamed a column, the script retries the table with all columns and notes it in the summary; a table the account cannot read is reported and skipped, not fatal. Step 06 also checks Walmart and Linde, which were excluded by hand as NYSE-listed.
+
+**First run, 13 Dec 2026.** All 20 firms linked; Walmart and Linde confirmed NYSE on 30 Nov 2022. Intuit's hand-written gvkey (025180) was wrong; corrected to 027928 in `output/sample_gvkey.csv`, all others confirmed. CRSP daily in this subscription ends 31 Dec 2025 (annual update), so `comp_secd` (Compustat daily prices) covers 2026; the 2016–2025 overlap checks that the two agree.
 
 ## Method notes
 - Size uses public float, each firm's latest value dated between June 2021 and 30 Nov 2022, read from the firm's own history so every fiscal calendar is covered.
@@ -65,7 +67,8 @@ Coverage: January 2016 to December 2026, so lags and the pre-period exist before
 - [x] EDGAR client, sample selection, filing list, downloader (tested offline)
 - [ ] Run Stage A and commit `output/sample_firms.csv`
 - [x] WRDS access confirmed (13 Dec 2026); WRDS link and download scripts written (06, 07, tested offline)
-- [ ] Run 06 and 07; replace hand-written gvkeys with confirmed ones
+- [x] Run 06 and 07; replace hand-written gvkeys with confirmed ones (INTU corrected)
+- [ ] Re-run `05_babina_exposure.py` with the corrected Intuit gvkey
 - [ ] Transcript database
 - [ ] Request firm-level exposure data; download Felten et al. AIOE as a fallback
 - [ ] Stage B: full-index 10-K list for the universe, WRDS pulls, CIK–GVKEY–PERMNO–IBES links

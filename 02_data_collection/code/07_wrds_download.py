@@ -9,6 +9,7 @@ date ranges only goes to 02_data_collection/output/wrds_summary.csv.
 | comp_funda              | comp.funda                     | annual controls: size, leverage, ROA, R&D |
 | comp_fundq              | comp.fundq                     | quarterly controls; rdq = announcement date |
 | crsp_daily              | crsp.dsf_v2 (or legacy dsf)    | returns, volume, prices: event studies    |
+| comp_secd               | comp.secd (primary issue)      | daily prices after CRSP's last update (2026) |
 | ff_daily                | ff.factors_daily               | market and factor returns: abnormal returns |
 | ibes_summary            | ibes.statsum_epsus             | consensus, dispersion, number of analysts |
 | ibes_detail             | ibes.det_epsus                 | analyst-level forecasts: revisions, accuracy |
@@ -79,6 +80,29 @@ def crsp_daily(db, links):
     return df, note
 
 
+def comp_secd(db, links):
+    """Compustat daily prices for each firm's primary US share class.
+
+    The CRSP daily file in this subscription ends on the last annual update
+    (31 Dec 2025 when first run, 13 Dec 2026); Compustat's daily file runs to
+    the latest weeks. Total return = (prccd/ajexdi*trfd) / previous - 1.
+    The 2016-2025 overlap with CRSP is the check that both agree."""
+    where = (f"s.gvkey in {sql_list(links.gvkey)} "
+             f"and s.datadate between '{START}' and '{END}'")
+    cols = ("s.gvkey, s.iid, s.datadate::text as datadate, s.prccd, s.ajexdi, s.trfd, "
+            "s.cshtrd, s.cshoc, s.curcdd")
+    try:      # primary US issue from comp.company.priusa
+        df = db.raw_sql(f"select {cols} from comp.secd s join comp.company c "
+                        f"on s.gvkey = c.gvkey and s.iid = c.priusa where {where}")
+        note = "primary issue (priusa)"
+    except Exception as e:
+        print(f"  priusa join failed ({str(e).splitlines()[0][:100]}); taking iid '01'")
+        df = db.raw_sql(f"select {cols} from comp.secd s where {where} and s.iid = '01'")
+        note = "iid 01 (priusa not available)"
+    df["datadate"] = pd.to_datetime(df["datadate"], errors="coerce")
+    return df, note
+
+
 def ff_daily(db, links):
     t = first_readable(db, ["ff.factors_daily", "ff_all.factors_daily"])
     if t is None:
@@ -116,11 +140,11 @@ def ibes_actuals(db, links):
 
 
 PULLS = {f.__name__: f for f in
-         (comp_funda, comp_fundq, crsp_daily, ff_daily, ibes_summary, ibes_detail, ibes_actuals)}
-DATE_COL = {"comp_funda": "datadate", "comp_fundq": "datadate", "crsp_daily": "date",
+         (comp_funda, comp_fundq, crsp_daily, comp_secd, ff_daily, ibes_summary, ibes_detail, ibes_actuals)}
+DATE_COL = {"comp_secd": "datadate", "comp_funda": "datadate", "comp_fundq": "datadate", "crsp_daily": "date",
             "ff_daily": "date", "ibes_summary": "statpers", "ibes_detail": "anndats",
             "ibes_actuals": "pends"}
-ID_COL = {"comp_funda": "gvkey", "comp_fundq": "gvkey", "crsp_daily": "permno",
+ID_COL = {"comp_secd": "gvkey", "comp_funda": "gvkey", "comp_fundq": "gvkey", "crsp_daily": "permno",
           "ibes_summary": "ticker", "ibes_detail": "ticker", "ibes_actuals": "ticker"}
 
 
