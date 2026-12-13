@@ -196,10 +196,17 @@ def controls(docs, fundq):
     q["loss"] = (q.ibq < 0).astype(float)
     q["rd_sales"] = q.xrdq.fillna(0) / q.saleq.where(q.saleq > 0)
     keep = ["gvkey", "datadate", "rdq", "size", "mtb", "lev", "roa", "loss", "rd_sales", "mve"]
-    d = docs[["accession", "gvkey", "period_end"]].copy()
-    d["period_end"] = pd.to_datetime(d.period_end)
+    q = q[keep].dropna(subset=["gvkey", "datadate"])
+    d = docs[["accession", "gvkey", "period_end"]].dropna(subset=["gvkey", "period_end"]).copy()
+    # merge_asof needs identical key types: plain Python strings and nanosecond dates
+    # (pandas 3 reads parquet text as a different string type than it builds in memory)
+    for x in (q, d):
+        x["gvkey"] = x["gvkey"].astype(str).astype(object)
+    q["datadate"] = pd.to_datetime(q.datadate).astype("datetime64[ns]")
+    d["period_end"] = pd.to_datetime(d.period_end).astype("datetime64[ns]")
     d = d.sort_values("period_end")
-    m = pd.merge_asof(d, q[keep], left_on="period_end", right_on="datadate", by="gvkey",
+    q = q.sort_values("datadate")
+    m = pd.merge_asof(d, q, left_on="period_end", right_on="datadate", by="gvkey",
                       direction="nearest", tolerance=pd.Timedelta(days=20))
     return m.drop(columns=["gvkey", "period_end"])
 
@@ -216,6 +223,8 @@ def main():
     gv = pd.read_csv(OUT / "sample_gvkey.csv")[["ticker", "gvkey"]]
     gv["gvkey"] = gv.gvkey.map(lambda g: str(int(g)).zfill(6))
     links = links.drop(columns="gvkey").merge(gv, on="ticker")
+    docs["ticker"] = docs["ticker"].astype(str).astype(object)
+    links["ticker"] = links["ticker"].astype(str).astype(object)
     docs = docs.merge(links, on="ticker", how="left")
     docs["filing_date"] = pd.to_datetime(docs.filing_date)
     print(f"{len(docs):,} documents, {docs.ticker.nunique()} firms")

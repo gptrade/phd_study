@@ -90,3 +90,16 @@ def test_controls_match_quarter_near_period_end():
     c = panel.controls(docs, fq).iloc[0]
     assert c.datadate == pd.Timestamp("2025-09-30") and abs(c["size"] - np.log(200)) < 1e-12
     assert c.lev == 0.1 and c.roa == 0.02 and c.loss == 0 and c.mtb == 2.0 and c.rd_sales == 0.05
+
+
+def test_controls_survive_parquet_string_types(tmp_path):
+    """pandas 3: text read from parquet is a different string type; merge_asof must still work."""
+    fq = pd.DataFrame({"gvkey": ["001690"], "datadate": [pd.Timestamp("2025-09-30")], "rdq": ["2025-10-30"],
+                       "atq": [200.0], "cshoq": [10.0], "prccq": [6.0], "ceqq": [30.0], "ibq": [4.0],
+                       "xrdq": [2.0], "saleq": [40.0], "dlttq": [10.0], "dlcq": [10.0]})
+    fq.to_parquet(tmp_path / "fq.parquet")
+    fq = pd.read_parquet(tmp_path / "fq.parquet")
+    docs = pd.DataFrame({"accession": ["a1", "a2"], "gvkey": pd.array(["001690", None], dtype="string"),
+                         "period_end": ["2025-09-27", "2025-09-27"]})
+    c = panel.controls(docs, fq).set_index("accession")
+    assert c.loc["a1", "lev"] == 0.1 and "a2" not in c.index
