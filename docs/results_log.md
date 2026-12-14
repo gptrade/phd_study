@@ -4,6 +4,25 @@ Numbers as printed by the scripts on the author's machine. Licensed WRDS data an
 derived panels are not in the repository; this file is the record of results.
 Newest first.
 
+## 2026-12-14 · RQ2 final Stage A run: event time and Tables 1-4
+
+Tables: `07_homogenization/output/tables/tables.md`; figure: `07_homogenization/output/event_study_2026-12-14.png`.
+
+Event study on six-month bins from 30 Nov 2022 (17 firms, 8 high):
+
+| Measure | Pre-trend F (p) | DiD (p_wild) | Post gap minus pre-trend projection (p) | Pre slope per bin |
+|---|---|---|---|---|
+| peer_sim | 1.25 (0.333) | +0.631 (0.171) | -0.127 (0.729) | +0.097 |
+| own_sim | 0.73 (0.610) | -2.411 (0.099) | +1.119 (0.729) | -0.510 |
+| boilerplate | 1.99 (0.121) | +0.364 (0.790) | +0.342 (0.790) | +0.002 |
+| specificity | 1.26 (0.328) | +0.033 (0.972) | +0.082 (0.959) | -0.005 |
+
+Table 2 (pre/post, firm + type FE): own_sim +4.05*** falls to +1.16* with a linear time trend; boilerplate +1.32** to +0.36; peer_sim +0.34 to +0.09; specificity n.s.
+Table 3 (DiD, bin FE): peer_sim +0.63 (p 0.17) to -0.01 (p 0.95) with a high-exposure trend; own_sim -2.41* (p 0.10) to +0.29; boilerplate, specificity n.s.
+Table 4 (AI share, out-of-sample, 764 docs): peer_sim -0.218* (p 0.052); others n.s.
+
+Conclusion for Stage A: no homogenization effect of ChatGPT survives time trends; pre/post changes are earlier trends; the AI-exposure gap in peer similarity continues a pre-2022 drift. AI-style text is slightly less similar to peers (likely mechanical: chatbot adjectives are rare in filings).
+
 ## 2026-12-14 · Referee review and pre-trend tests
 
 Full review: `docs/reviews/2026-12-14_advisor_referee_review.md`.
