@@ -19,7 +19,8 @@ Peer similarity: cosine similarity of TF-IDF and sentence-embedding vectors to i
 ```bash
 python 07_homogenization/code/01_measures.py        # measures per document (about 10-15 min, mostly named entities)
 python 07_homogenization/code/02_tests.py --vocab adj
-python 07_homogenization/code/03_event_study.py      # high vs low AI exposure by half-year
+python 07_homogenization/code/03_event_study.py      # high vs low AI exposure, six-month bins from 30 Nov 2022
+python 07_homogenization/code/04_tables.py --vocab adj   # Tables 1-4, journal format (md, tex, csv)
 python -m pytest 07_homogenization/code/test_hom.py   # offline tests
 ```
 
