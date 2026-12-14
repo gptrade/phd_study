@@ -35,7 +35,8 @@ Tests, all documents, measures in percent, firm FE (+ quarter FE in B and A), lo
 
 Half-year chart: own_sim rises steadily from 2020 for all document types (ER 0.72 to 0.80); boilerplate creeps up from 2021 (ER 7.5% to 9.5%); peer_sim and specificity flat; 10-K series zigzag (December vs June/September year-ends). 10-K boilerplate 2019 (0.35) was a small-group artefact, now set missing (fewer than 10 documents per type-year).
 
-Event study, corrected run (14 Dec 2026; gaps high minus low AI exposure, relative to the pre-ChatGPT average, 95% firm-clustered intervals, 17 firms):
+Event study, calendar half-years (14 Dec 2026; SUPERSEDED: calendar 2022H2 counted as post although it is mostly pre-ChatGPT, intervals did not match the re-centred estimates; see referee review. Rerun with event-time bins pending.
+ gaps high minus low AI exposure, relative to the pre-ChatGPT average, 95% firm-clustered intervals, 17 firms):
 - peer_sim: pre gaps -0.2 to +0.4 (slight upward drift 2020H2-2021H2: -0.03, +0.15, +0.38); post rises steadily +0.50 (2022H2), +0.45, +0.45, +0.58, +0.72, +0.68, +0.88, +0.86, +1.19 (2026H2); several post intervals just exclude zero (2023H1, 2026H1). Top panel: high-exposure firms move from below to above their firm mean while low-exposure firms fall after 2025.
 - own_sim: pre gaps -0.4, +1.7, +0.4, -0.3, -1.5 (2020H1-2022H1, falling); post -2.0 to -2.8 through 2025H2, then -4.0 and -5.2 (2026H2, interval excludes zero). Top panel: the gap comes from LOW-exposure firms continuing to raise year-on-year similarity (about -5 in 2020 to +3.6 in 2026) while high-exposure firms are flat after 2022; already converging before ChatGPT. Not evidence of AI rewriting.
 - boilerplate, specificity: no pattern; boilerplate reference-period gap (2022H1) is an outlier (+1.1).
