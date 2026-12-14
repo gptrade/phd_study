@@ -9,10 +9,11 @@ calendars. This script answers both:
 1. Event study, for each measure:
      m = sum_k b_k * 1[half-year = k] * high exposure + log words
          + firm FE + half-year FE + document-type FE
-   b_k = high-minus-low gap in half-year k relative to 2022H1, the last full
-   half-year before ChatGPT (30 Nov 2022). Flat b_k before 2022H2 = parallel
-   pre-trends; a shift after = the DiD effect, and when it starts.
-   95% intervals from firm-clustered errors (17 firms: read them as indicative).
+   b_k = high-minus-low gap in half-year k, estimated against 2022H1 and then
+   re-expressed relative to the AVERAGE pre-ChatGPT gap (2019H1-2022H1), so one
+   unusual reference half-year cannot shift the picture. Flat b_k before 2022H2 =
+   parallel pre-trends; a shift after = the DiD effect, and when it starts.
+   95% intervals from firm-clustered errors of each b_k (17 firms: indicative).
 
 2. Group means net of firm effects: each measure minus the firm's own average,
    averaged by half-year for high- and low-exposure firms. This removes the
@@ -66,11 +67,16 @@ def event_study(d: pd.DataFrame, m: str) -> pd.DataFrame:
         terms.append(name)
     f = f"{m} ~ {' + '.join(terms)} + log_words + C(ticker) + C(half) + C(doc_type)"
     r = smf.ols(f, s).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(s.ticker)[0]})
-    rows = [{"measure": m, "half": REF, "coef": 0.0, "lo": 0.0, "hi": 0.0}]
-    ci = r.conf_int()
+    rows = [{"measure": m, "half": REF, "coef": 0.0, "se": 0.0}]
     for t in terms:
-        rows.append({"measure": m, "half": t[2:], "coef": r.params[t], "lo": ci.loc[t, 0], "hi": ci.loc[t, 1]})
-    return pd.DataFrame(rows).sort_values("half")
+        rows.append({"measure": m, "half": t[2:], "coef": r.params[t], "se": r.bse[t]})
+    out = pd.DataFrame(rows).sort_values("half")
+    # Express gaps relative to the AVERAGE pre-ChatGPT gap rather than one half-year:
+    # a single reference period that happens to be unusual shifts every coefficient.
+    pre_mean = out.loc[out.half < "2022H2", "coef"].mean()
+    out["coef"] = out.coef - pre_mean
+    out["lo"], out["hi"] = out.coef - 1.96 * out.se, out.coef + 1.96 * out.se
+    return out
 
 
 def demeaned_means(d: pd.DataFrame, m: str) -> pd.DataFrame:
@@ -86,29 +92,32 @@ def plot(es: pd.DataFrame, dm: pd.DataFrame, path: Path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ms = [m for m in MEASURES if m in set(es.measure)]
-    fig, axes = plt.subplots(2, len(ms), figsize=(4.2 * len(ms), 6.4), sharex=True)
+    halves = sorted(set(dm.half) | set(es.half))           # one calendar for every panel
+    pos = {h: i for i, h in enumerate(halves)}
+    cut = pos["2022H2"] - 0.5 if "2022H2" in pos else None
+    fig, axes = plt.subplots(2, len(ms), figsize=(4.2 * len(ms), 6.6), squeeze=False)
     for j, m in enumerate(ms):
-        a = dm[dm.measure == m]
-        x = np.arange(len(a))
-        ax = axes[0, j]
-        ax.plot(x, a["high"], marker="o", ms=3, color="#2B78D6", label="High AI exposure")
-        ax.plot(x, a["low"], marker="o", ms=3, color="#8A8A84", label="Low AI exposure")
-        ax.set_title(MEASURES[m], fontsize=10)
+        a = dm[dm.measure == m].sort_values("half")
+        e = es[es.measure == m].sort_values("half")
+        ax, ax2 = axes[0, j], axes[1, j]
+        xa = a.half.map(pos)
+        ax.plot(xa, a["high"], marker="o", ms=3, color="#2B78D6", label="High AI exposure")
+        ax.plot(xa, a["low"], marker="o", ms=3, color="#8A8A84", label="Low AI exposure")
         ax.axhline(0, color="#ccc", lw=0.8)
-        e = es[es.measure == m].set_index("half").reindex(a.half)
-        ax2 = axes[1, j]
+        ax.set_title(MEASURES[m], fontsize=10)
+        xe = e.half.map(pos)
         ax2.axhline(0, color="#888", lw=0.8)
-        ax2.errorbar(x, e.coef, yerr=[e.coef - e.lo, e.hi - e.coef], fmt="o", ms=4,
+        ax2.errorbar(xe, e.coef, yerr=[e.coef - e.lo, e.hi - e.coef], fmt="o", ms=4,
                      color="#2B78D6", ecolor="#9cc0ea", capsize=2)
-        cut = list(a.half).index("2022H2") if "2022H2" in set(a.half) else None
         for axx in (ax, ax2):
             if cut is not None:
-                axx.axvline(cut - 0.5, color="grey", ls="--", lw=1)
+                axx.axvline(cut, color="grey", ls="--", lw=1)
             axx.grid(alpha=0.3)
-        ax2.set_xticks(x)
-        ax2.set_xticklabels(a.half, rotation=90, fontsize=7)
+            axx.set_xlim(-0.5, len(halves) - 0.5)
+            axx.set_xticks(range(len(halves)))
+            axx.set_xticklabels(halves if axx is ax2 else [], rotation=90, fontsize=7)
     axes[0, 0].set_ylabel("Deviation from firm mean (pp)")
-    axes[1, 0].set_ylabel(f"High minus low, vs {REF} (pp)")
+    axes[1, 0].set_ylabel("High minus low, vs pre-ChatGPT average (pp)")
     axes[0, 0].legend(fontsize=8)
     fig.suptitle("Homogenization by AI exposure: group means net of firm effects (top), "
                  "event-study gap with 95% interval (bottom)", fontsize=11)
@@ -127,7 +136,7 @@ def main():
     plot(es, dm, OUT / "event_study.png")
     pre = es[es.half < "2022H2"]
     post = es[es.half >= "2022H2"]
-    print("\nAverage high-minus-low gap relative to 2022H1 (pp):")
+    print("\nAverage high-minus-low gap, relative to the pre-ChatGPT average (pp):")
     print(pd.DataFrame({"pre (2019-2022H1)": pre.groupby("measure").coef.mean(),
                         "post (2022H2-)": post.groupby("measure").coef.mean()}).round(2).to_string())
     print(f"\nSaved {OUT / 'event_study.csv'} and {OUT / 'event_study.png'}")

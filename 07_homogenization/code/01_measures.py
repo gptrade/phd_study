@@ -1,7 +1,7 @@
 """Compute homogenization measures for every extracted document (RQ2).
 
     python 07_homogenization/code/01_measures.py              # all measures (NER takes ~15 min)
-    python 07_homogenization/code/01_measures.py --skip-ner   # without specificity (2 min)
+    python 07_homogenization/code/01_measures.py --skip-ner   # reuse specificity from the last run (2 min)
     python 07_homogenization/code/01_measures.py --embed      # also embedding similarities (~20 min)
 
 Only narrative sentences are used (table rows and headings dropped; hom.prose).
@@ -99,9 +99,15 @@ def main():
     docs["own_sim"] = hom.own_past_similarity(docs, X)
     print("Boilerplate...")
     docs["boilerplate"] = hom.boilerplate(docs, sents)
+    prev_path = PROCESSED / "homogenization.parquet"
     if not args.skip_ner:
         print("Specificity (named entities; about 15 minutes)...")
         docs["specificity"] = hom.specificity(sents, hom.load_nlp())
+    elif prev_path.exists():          # keep specificity from the last full run
+        prev = pd.read_parquet(prev_path)
+        if "specificity" in prev:
+            docs = docs.merge(prev[["accession", "specificity"]], on="accession", how="left")
+            print(f"Specificity kept from the previous run ({docs.specificity.notna().sum():,} documents)")
     if args.embed:
         print("Sentence embeddings...")
         E = embed_vectors(sents)
