@@ -1,0 +1,79 @@
+# Results log (Stage A, 20 firms)
+
+Numbers as printed by the scripts on the author's machine. Licensed WRDS data and
+derived panels are not in the repository; this file is the record of results.
+Newest first.
+
+## 2026-12-14 · RQ2 homogenization (07_homogenization)
+
+Measures on narrative sentences of 1,240 documents (definitions in `07_homogenization/code/hom.py`).
+
+Means before / after ChatGPT (filing date 30 Nov 2022):
+
+| Doc | peer_sim pre | post | own_sim pre | post | boilerplate pre | post | specificity pre | post |
+|---|---|---|---|---|---|---|---|---|
+| 10-K | 0.2927 | 0.2873 | 0.8197 | 0.8562 | 0.1031 | 0.0992 | 0.1278 | 0.1327 |
+| 10-Q | 0.2529 | 0.2585 | 0.7812 | 0.8348 | 0.0899 | 0.1020 | 0.1817 | 0.1885 |
+| ER | 0.1884 | 0.1902 | 0.7526 | 0.7841 | 0.0756 | 0.0919 | 0.1657 | 0.1654 |
+
+Tests, all documents, measures in percent, firm FE (+ quarter FE in B and A), log prose words, wild cluster bootstrap:
+
+| Measure | Spec | Coef | SE cl. | p_wild | N | Firms | Pre mean |
+|---|---|---|---|---|---|---|---|
+| peer_sim | P: post | 0.339 | 0.206 | 0.145 | 1239 | 20 | 22.49 |
+| peer_sim | B: post x high exposure | 0.664 | 0.430 | 0.144 | 1053 | 17 | 22.37 |
+| peer_sim | A: AI share (pp) | -0.212 | 0.102 | 0.060 | 1239 | 20 | 22.49 |
+| own_sim | P: post | 4.047 | 0.726 | 0.000 | 1080 | 20 | 77.09 |
+| own_sim | B: post x high exposure | -2.362 | 1.452 | 0.105 | 918 | 17 | 78.14 |
+| own_sim | A: AI share (pp) | -0.408 | 0.387 | 0.414 | 1080 | 20 | 77.09 |
+| boilerplate | P: post | 1.172 | 0.568 | 0.043 | 1240 | 20 | 8.42 |
+| boilerplate | B: post x high exposure | 0.264 | 1.228 | 0.844 | 1054 | 17 | 7.96 |
+| boilerplate | A: AI share (pp) | -0.095 | 0.129 | 0.506 | 1240 | 20 | 8.42 |
+| specificity | P: post | 0.232 | 0.449 | 0.627 | 1240 | 20 | 16.78 |
+| specificity | B: post x high exposure | 0.075 | 0.821 | 0.938 | 1054 | 17 | 16.59 |
+| specificity | A: AI share (pp) | -0.083 | 0.132 | 0.572 | 1240 | 20 | 16.78 |
+
+Half-year chart: own_sim rises steadily from 2020 for all document types (ER 0.72 to 0.80); boilerplate creeps up from 2021 (ER 7.5% to 9.5%); peer_sim and specificity flat; 10-K series zigzag (December vs June/September year-ends). 10-K boilerplate 2019 (0.35) was a small-group artefact, now set missing (fewer than 10 documents per type-year).
+
+Event study (first run, plotting bug since fixed; own_sim read two half-years later than labelled): peer_sim gap high minus low about flat before ChatGPT (slight rise 2021), then grows gradually from about +0.4 to +1.1 pp by 2026, intervals mostly include zero. own_sim gap already falling before ChatGPT (about +3 in 2020-21 to 0 in 2022H1), continues to about -3.7 by 2026. Boilerplate: no change. Corrected rerun pending.
+
+## 2026-12-14 · First analyst and market regressions (08_analyst_forecasts)
+
+Earnings releases; firm and year-quarter FE; controls size, MTB, leverage, ROA, loss (+ log analysts before; + dispersion before; + volatility before); outcomes in percent; wild cluster bootstrap.
+
+| Outcome | Spec | Coef | SE cl. | p_wild | N | Firms | Mean y |
+|---|---|---|---|---|---|---|---|
+| disp_post | A: AI share (pp) | 0.0007 | 0.0007 | 0.336 | 596 | 20 | 0.0405 |
+| disp_post | B: post x high | -0.0066 | 0.0115 | 0.613 | 505 | 17 | 0.0439 |
+| ferr_post | A | -0.0032 | 0.0034 | 0.338 | 587 | 20 | 0.2513 |
+| ferr_post | B | -0.0390 | 0.1003 | 0.893 | 499 | 17 | 0.1743 |
+| abs_rev | A | -0.0008 | 0.0008 | 0.310 | 594 | 20 | 0.0813 |
+| abs_rev | B | -0.0323 | 0.0195 | 0.127 | 503 | 17 | 0.0840 |
+| rev_share | A | -0.0313 | 0.2549 | 0.888 | 599 | 20 | 61.40 |
+| rev_share | B | -0.7977 | 3.7974 | 0.835 | 508 | 17 | 61.33 |
+| abs_car | A | -0.0443 | 0.0543 | 0.381 | 597 | 20 | 5.25 |
+| abs_car | B | 0.8057 | 0.9006 | 0.359 | 507 | 17 | 5.30 |
+| abvol | A | -0.0004 | 0.0053 | 0.936 | 601 | 20 | 0.62 |
+| abvol | B | -0.0609 | 0.0718 | 0.396 | 510 | 17 | 0.63 |
+| vol_post | A | -0.0066 | 0.0134 | 0.633 | 588 | 20 | 1.55 |
+| vol_post | B | 0.1909 | 0.1281 | 0.169 | 499 | 17 | 1.51 |
+
+## 2026-12-13/14 · WRDS data and panel (02_data_collection)
+
+- Links: all 20 firms; INTU gvkey corrected 025180 to 027928; WMT and LIN confirmed NYSE on 30 Nov 2022.
+- CRSP daily ends 31 Dec 2025 (annual update); Compustat daily used after; daily returns agree in the overlap (corr 1.0000 for every firm).
+- Fama-French daily ends 30 Oct 2026.
+- Panel coverage (10-K / 10-Q / ER): documents 147 / 473 / 620; controls ~97-100%; CAR 145 / 469 / 616; disp_post 103 / 350 / 607 (analysts revise at the ER, before the 10-Q/10-K is filed); abs_rev 102 / 364 / 600; AI exposure 126 / 401 / 527 (17 firms).
+
+## 2026-12-14 · Babina et al. (2024) AI exposure (corrected INTU)
+
+Pre-ChatGPT share of AI-skilled employees (%), 2019-2021 unless noted: NVDA 7.28, INTC 1.77, QCOM 1.68, META 1.64, ADBE 1.54, GOOGL 1.53, MSFT 1.51, INTU 1.28, AMZN 1.03, AAPL 0.67, TSLA 0.35, CSCO 0.32, CMCSA 0.29, TXN 0.29, AMGN 0.25, PEP 0.07, COST 0.01 (2018-2020, ~3% of employees counted). AVGO, AMD, HON missing (fewer than 5,000 counted employees). High exposure = above median of the 17.
+
+## 2026-12-01 · AI score (04_ai_score, 05_score_validation, 06_adoption_descriptives)
+
+- Estimator: Liang et al. (2024) distributional MLE, adjective vocabulary; human reference 8,387 pre-ChatGPT passages (60/20/20 split by document); AI reference 957 passages by Qwen2.5-14B-Instruct (notes then draft, prompt v4), 20% held out.
+- Validation on held-out sentences, true alpha 0-50%: largest bias 0.9 pp; false positives about 0.5%; sd 0.4-1.4 pp at 1,000 sentences.
+- AI-typical adjectives: impressive, notable, crucial, remarkable, nuanced, multifaceted, pivotal, robust. Human-typical: consolidated, general, residential, condensed, pursuant.
+- Pre/post AI share (document-level bootstrap): all 0.81% to 1.15% (+0.34 pp, 95% CI -0.20 to 0.77, p 0.09); 10-K 0.75% to 1.98% (+1.23, p 0.075); 10-Q 0.78% to 0.74%; ER 0.91% to 1.32% (+0.41, CI -0.43 to 1.15, p 0.147). Document medians 0 for 10-Q and ER; 10-K median 0.20 to 1.05.
+- Earnings releases and 10-Qs already rose in 2021H2-2022H1 (possible pre-trend).
+- Open: polish-mode AI corpus (light editing), second generator (Gemini), other vocabularies, placebo dates.
