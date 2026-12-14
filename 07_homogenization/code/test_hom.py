@@ -51,7 +51,8 @@ def test_boilerplate_counts_sentences_with_phrases_common_across_firms():
               "Tesla Cybertruck production ramped at the Austin gigafactory this period."]
     sents = pd.Series([[BOILER, u] for u in unique[:3]] + [[u] for u in unique[3:]])
     m = meta([[t, "10-K", "2021Q1", "2020-12-31", "2021-02-01"] for t in "ABCDE"])
-    b = hom.boilerplate(m, sents)
+    b = hom.boilerplate(m, sents, min_docs=5)
+    assert hom.boilerplate(m, sents).isna().all()          # 5 documents < 10: not comparable
     assert (b.iloc[:3] > 0.3).all() and (b.iloc[3:] == 0).all()
 
 

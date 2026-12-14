@@ -19,6 +19,7 @@ Peer similarity: cosine similarity of TF-IDF and sentence-embedding vectors to i
 ```bash
 python 07_homogenization/code/01_measures.py        # measures per document (about 10-15 min, mostly named entities)
 python 07_homogenization/code/02_tests.py --vocab adj
+python 07_homogenization/code/03_event_study.py      # high vs low AI exposure by half-year
 python -m pytest 07_homogenization/code/test_hom.py   # offline tests
 ```
 
@@ -37,7 +38,10 @@ Tests (`02_tests.py`, all documents, firm-clustered errors and wild cluster boot
 
 ## Tasks
 - [x] Measures and tests written, tested offline (13 Dec 2026)
-- [ ] Compute all measures for fiscal 2019 – Q3 2026 (Stage A: 20 firms)
+- [x] Compute all measures for fiscal 2019 – Q3 2026 (Stage A: 20 firms), 14 Dec 2026
+- [ ] Event study by half-year (pre-trends); boilerplate needs >= 10 documents per type-year
+
+**First run, 14 Dec 2026.** Own-prior-year similarity and boilerplate rise from 2020-21, before ChatGPT, so the significant pre/post changes (own_sim +4.0 pp, boilerplate +1.2 pp) are mostly earlier trends. Peer similarity and specificity are flat. DiD (17 firms): after ChatGPT, high-AI-exposure firms become more similar to other firms (+0.66 pp, p_wild 0.14) and less similar to their own past (-2.4 pp, p_wild 0.11): the homogenization pattern, not significant. AI-style text is slightly less similar to peers (p 0.06), possibly mechanical (chatbot adjectives are rare in filings). 10-K boilerplate for 2019 (few 10-Ks filed that year) was an artefact; now left missing.
 - [ ] Check that measures behave as expected before 2022
 - [ ] Regress each on AI score / exposure × post (with 10)
 

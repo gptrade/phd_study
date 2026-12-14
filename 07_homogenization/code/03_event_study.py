@@ -1,0 +1,137 @@
+"""Event study: did high-AI-exposure firms diverge from low-exposure firms, and when?
+
+    python 07_homogenization/code/03_event_study.py
+
+The pre/post test (02_tests.py, P) cannot tell a ChatGPT effect from a trend that
+started earlier, and the half-year chart mixes firms with different filing
+calendars. This script answers both:
+
+1. Event study, for each measure:
+     m = sum_k b_k * 1[half-year = k] * high exposure + log words
+         + firm FE + half-year FE + document-type FE
+   b_k = high-minus-low gap in half-year k relative to 2022H1, the last full
+   half-year before ChatGPT (30 Nov 2022). Flat b_k before 2022H2 = parallel
+   pre-trends; a shift after = the DiD effect, and when it starts.
+   95% intervals from firm-clustered errors (17 firms: read them as indicative).
+
+2. Group means net of firm effects: each measure minus the firm's own average,
+   averaged by half-year for high- and low-exposure firms. This removes the
+   10-K zigzag (December vs June/September year-ends) and shows the raw DiD.
+
+Writes 07_homogenization/output/event_study.csv and event_study.png
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from common.config import PROCESSED  # noqa: E402
+
+OUT = HERE.parent / "output"
+MEASURES = {"peer_sim": "Similarity to other firms", "own_sim": "Similarity to own prior year",
+            "boilerplate": "Boilerplate share", "specificity": "Specificity share"}
+REF = "2022H1"
+
+
+def load() -> pd.DataFrame:
+    h = pd.read_parquet(PROCESSED / "homogenization.parquet")
+    exp = pd.read_csv(PROCESSED / "ai_exposure.csv")
+    exp = exp.rename(columns={exp.columns[0]: "ticker"})[["ticker", "ai_share_pre"]]
+    exp["high"] = (exp.ai_share_pre > exp.ai_share_pre.median()).astype(float).where(exp.ai_share_pre.notna())
+    d = h.merge(exp[["ticker", "high"]], on="ticker", how="left").dropna(subset=["high"])
+    fd = pd.to_datetime(d.filing_date)
+    d["half"] = fd.dt.year.astype(str) + np.where(fd.dt.month <= 6, "H1", "H2")
+    d["log_words"] = np.log1p(d.n_prose_words)
+    for m in MEASURES:
+        if m in d:
+            d[m] = 100 * d[m]
+    return d
+
+
+def event_study(d: pd.DataFrame, m: str) -> pd.DataFrame:
+    s = d[[m, "high", "half", "ticker", "doc_type", "log_words"]].dropna().copy()
+    halves = sorted(s.half.unique())
+    terms = []
+    for k in halves:
+        if k == REF:
+            continue
+        name = f"h_{k}"
+        s[name] = ((s.half == k) & (s.high == 1)).astype(float)
+        terms.append(name)
+    f = f"{m} ~ {' + '.join(terms)} + log_words + C(ticker) + C(half) + C(doc_type)"
+    r = smf.ols(f, s).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(s.ticker)[0]})
+    rows = [{"measure": m, "half": REF, "coef": 0.0, "lo": 0.0, "hi": 0.0}]
+    ci = r.conf_int()
+    for t in terms:
+        rows.append({"measure": m, "half": t[2:], "coef": r.params[t], "lo": ci.loc[t, 0], "hi": ci.loc[t, 1]})
+    return pd.DataFrame(rows).sort_values("half")
+
+
+def demeaned_means(d: pd.DataFrame, m: str) -> pd.DataFrame:
+    s = d[[m, "ticker", "doc_type", "half", "high"]].dropna().copy()
+    s["dm"] = s[m] - s.groupby(["ticker", "doc_type"])[m].transform("mean")
+    g = s.groupby(["half", "high"]).dm.mean().unstack("high")
+    g.columns = ["low" if c == 0 else "high" for c in g.columns]
+    return g.reset_index().assign(measure=m)
+
+
+def plot(es: pd.DataFrame, dm: pd.DataFrame, path: Path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ms = [m for m in MEASURES if m in set(es.measure)]
+    fig, axes = plt.subplots(2, len(ms), figsize=(4.2 * len(ms), 6.4), sharex=True)
+    for j, m in enumerate(ms):
+        a = dm[dm.measure == m]
+        x = np.arange(len(a))
+        ax = axes[0, j]
+        ax.plot(x, a["high"], marker="o", ms=3, color="#2B78D6", label="High AI exposure")
+        ax.plot(x, a["low"], marker="o", ms=3, color="#8A8A84", label="Low AI exposure")
+        ax.set_title(MEASURES[m], fontsize=10)
+        ax.axhline(0, color="#ccc", lw=0.8)
+        e = es[es.measure == m].set_index("half").reindex(a.half)
+        ax2 = axes[1, j]
+        ax2.axhline(0, color="#888", lw=0.8)
+        ax2.errorbar(x, e.coef, yerr=[e.coef - e.lo, e.hi - e.coef], fmt="o", ms=4,
+                     color="#2B78D6", ecolor="#9cc0ea", capsize=2)
+        cut = list(a.half).index("2022H2") if "2022H2" in set(a.half) else None
+        for axx in (ax, ax2):
+            if cut is not None:
+                axx.axvline(cut - 0.5, color="grey", ls="--", lw=1)
+            axx.grid(alpha=0.3)
+        ax2.set_xticks(x)
+        ax2.set_xticklabels(a.half, rotation=90, fontsize=7)
+    axes[0, 0].set_ylabel("Deviation from firm mean (pp)")
+    axes[1, 0].set_ylabel(f"High minus low, vs {REF} (pp)")
+    axes[0, 0].legend(fontsize=8)
+    fig.suptitle("Homogenization by AI exposure: group means net of firm effects (top), "
+                 "event-study gap with 95% interval (bottom)", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+
+
+def main():
+    d = load()
+    print(f"{len(d):,} documents, {d.ticker.nunique()} firms with exposure "
+          f"({int(d.groupby('ticker').high.first().sum())} high)")
+    es = pd.concat([event_study(d, m) for m in MEASURES if m in d and d[m].notna().any()])
+    dm = pd.concat([demeaned_means(d, m) for m in MEASURES if m in d and d[m].notna().any()])
+    OUT.mkdir(exist_ok=True)
+    es.round(4).to_csv(OUT / "event_study.csv", index=False)
+    plot(es, dm, OUT / "event_study.png")
+    pre = es[es.half < "2022H2"]
+    post = es[es.half >= "2022H2"]
+    print("\nAverage high-minus-low gap relative to 2022H1 (pp):")
+    print(pd.DataFrame({"pre (2019-2022H1)": pre.groupby("measure").coef.mean(),
+                        "post (2022H2-)": post.groupby("measure").coef.mean()}).round(2).to_string())
+    print(f"\nSaved {OUT / 'event_study.csv'} and {OUT / 'event_study.png'}")
+
+
+if __name__ == "__main__":
+    main()

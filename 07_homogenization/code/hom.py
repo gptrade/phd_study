@@ -96,14 +96,17 @@ def _tetragrams(words: list[str]) -> set:
     return {tuple(words[i:i + 4]) for i in range(len(words) - 3)}
 
 
-def boilerplate(meta: pd.DataFrame, sents: pd.Series, lo: float = 0.30, hi: float = 0.75) -> pd.Series:
+def boilerplate(meta: pd.DataFrame, sents: pd.Series, lo: float = 0.30, hi: float = 0.75,
+                min_docs: int = 10) -> pd.Series:
     """Lang & Stice-Lawrence (2015). Common 4-grams (stop words removed) are those
     in 30%-75% of documents of the same doc_type and calendar year; boilerplate =
-    words in sentences containing one / all words."""
+    words in sentences containing one / all words. Groups with fewer than
+    min_docs documents are left missing: with 6 documents, "30% of documents"
+    means phrases shared by 2, and the share is not comparable (10-Ks filed in 2019)."""
     out = pd.Series(np.nan, index=meta.index)
     year = pd.to_datetime(meta.filing_date).dt.year
     for _, g in meta.assign(year=year).groupby(["doc_type", "year"]):
-        if len(g) < 5:
+        if len(g) < min_docs:
             continue
         per_doc = {ix: [content_words(s) for s in sents[ix]] for ix in g.index}
         df = Counter()
