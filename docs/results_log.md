@@ -4,6 +4,21 @@ Numbers as printed by the scripts on the author's machine. Licensed WRDS data an
 derived panels are not in the repository; this file is the record of results.
 Newest first.
 
+## 2026-12-14 · Referee review and pre-trend tests
+
+Full review: `docs/reviews/2026-12-14_advisor_referee_review.md`.
+
+Pre-trend tests (commit 9cb418b: calendar half-years, trend fitted on all periods; event-time rerun pending), 17 firms:
+
+| Measure | Pre-trend F (p) | DiD (p_wild) | DiD + high-exposure linear trend (p_wild) |
+|---|---|---|---|
+| peer_sim | 1.06 (0.427) | +0.687 (0.167) | +0.066 (0.841) |
+| own_sim | 0.99 (0.440) | -2.719 (0.109) | -0.635 (0.747) |
+| boilerplate | 1.87 (0.149) | +0.311 (0.806) | -0.518 (0.571) |
+| specificity | 0.64 (0.694) | -0.169 (0.843) | -0.048 (0.947) |
+
+Reading: no homogenization effect survives a differential trend; the peer_sim gap is a continuation of an earlier drift. Stage A has no robust RQ2 result.
+
 ## 2026-12-14 · RQ2 homogenization (07_homogenization)
 
 Measures on narrative sentences of 1,240 documents (definitions in `07_homogenization/code/hom.py`).
